@@ -157,89 +157,265 @@ function bodyCard(label: string, field: keyof (typeof D.daily)[number], unit: st
 
 // ── views ─────────────────────────────────────────────────────────────────
 
+// ── Resum (pàgina d'inici) ────────────────────────────────────────────────
+
+type Tone = "good" | "ok" | "warn" | "bad" | "none";
+const TONE_C: Record<Tone, string> = { good: "#7bd88f", ok: "#E8FF00", warn: "#f5a623", bad: "#ff6b5b", none: "#555" };
+const clamp = (v: number, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+
+interface StateCard { key: string; title: string; label: string; tone: Tone; score: number | null; summary: string; facts: string[]; href?: string }
+
+function weekState() {
+  const from7 = addDays(today, -6);
+  const daily = D.daily;
+  const last = (f: keyof (typeof daily)[number]) => [...daily].reverse().find((d) => d[f] != null);
+
+  // Recovery
+  const hrv7 = windowMean(daily, "hrv_avg_ms", 7, today), hrv28 = windowMean(daily, "hrv_avg_ms", 28, today);
+  const rhr7 = windowMean(daily, "resting_hr", 7, today), rhr60 = windowMean(daily, "resting_hr", 60, addDays(today, -7));
+  const sl7 = windowMean(daily, "sleep_total_min", 7, today);
+  const hrvLast = last("hrv_avg_ms");
+  const lowNights = daily.filter((d) => d.day >= from7 && d.hrv_avg_ms != null && d.hrv_range_low != null && d.hrv_avg_ms < d.hrv_range_low).length;
+  const pHrv = hrv7 != null && hrv28 ? Math.min(clamp(100 + (hrv7 / hrv28 - 1) * 400), 100 - lowNights * 15) : null;
+  const pRhr = rhr7 != null && rhr60 != null ? clamp(100 - Math.max(0, rhr7 - rhr60) * 12) : null;
+  const pSl = sl7 != null ? clamp(((sl7 - 360) / 90) * 100) : null;
+  const parts = [[pHrv, 0.4], [pRhr, 0.3], [pSl, 0.3]].filter(([v]) => v != null) as [number, number][];
+  const rec = parts.length ? Math.round(parts.reduce((s, [v, w]) => s + v * w, 0) / parts.reduce((s, [, w]) => s + w, 0)) : null;
+  const recTone: Tone = rec == null ? "none" : rec >= 75 ? "good" : rec >= 55 ? "ok" : rec >= 40 ? "warn" : "bad";
+  const recovery: StateCard = {
+    key: "rec", title: "Recuperació", score: rec, tone: recTone, href: "#salut",
+    label: rec == null ? "Sense dades" : rec >= 75 ? "Bona" : rec >= 55 ? "Correcta" : rec >= 40 ? "Justa" : "Baixa",
+    summary: rec == null ? "Falten dades de son o HRV." : lowNights >= 2 ? `L'HRV ha estat per sota del teu rang ${lowNights} nits aquesta setmana.` : sl7 != null && sl7 < 420 ? "El son és el punt fluix de la setmana." : "Els indicadors nocturns estan dins del teu habitual.",
+    facts: [
+      hrv7 != null ? `HRV ${hrv7.toFixed(0)} ms (mitjana 28 d: ${hrv28?.toFixed(0) ?? "—"})${hrvLast?.hrv_range_low != null ? ` · rang ${hrvLast.hrv_range_low}-${hrvLast.hrv_range_high}` : ""}` : "",
+      rhr7 != null ? `FC repòs ${rhr7.toFixed(1)} ppm (base ${rhr60?.toFixed(1) ?? "—"})` : "",
+      sl7 != null ? `Son ${hm(sl7)} de mitjana` : "",
+    ].filter(Boolean),
+  };
+
+  // Effort / load
+  const acts7 = D.activities.filter((a) => a.local_date >= from7 && a.local_date <= today);
+  const foot = acts7.filter(isOnFoot);
+  const hours = foot.reduce((s, a) => s + (a.duration_s ?? 0) / 3600, 0);
+  const km = acts7.filter(isRun).reduce((s, a) => s + (a.distance_m ?? 0) / 1000, 0);
+  const dplus = foot.reduce((s, a) => s + (a.elev_gain_m ?? 0), 0);
+  const ratio = last("load_ratio")?.load_ratio ?? null;
+  const ez = easyShare(D.activities, P.easyCeiling, from7);
+  const highInt = ez.share != null && ez.share < 0.6;
+  const effTone: Tone = ratio == null ? "none" : ratio > 1.5 ? "bad" : ratio > 1.3 || highInt ? "warn" : ratio < 0.8 ? "ok" : "good";
+  const effort: StateCard = {
+    key: "eff", title: "Esforç", tone: effTone, href: "#activitats",
+    score: ratio != null ? Math.round(clamp(((ratio - 0.5) / 1.1) * 100)) : null,
+    label: ratio == null ? "Sense dades" : ratio > 1.3 ? "Alt" : ratio < 0.8 ? "Baix" : highInt ? "Adequat, però intens" : "Adequat",
+    summary: ratio == null ? "Sense càrrega del COROS." : highInt ? `Volum bé, però només el ${Math.round(ez.share! * 100)} % del temps de carrera ha estat suau.` : ratio > 1.3 ? "Has pujat la càrrega més ràpid del que el cos acostuma a assimilar." : ratio < 0.8 ? "Setmana lleugera respecte al teu habitual." : "Càrrega en zona de progressió segura.",
+    facts: [`${km.toFixed(1)} km · ${Math.round(dplus)} m D+ · ${hours.toFixed(1)} h a peu`, ratio != null ? `Càrrega curta/llarga ${ratio.toFixed(2)} (segura: 0,8-1,3)` : "", ez.share != null ? `Temps suau ${Math.round(ez.share * 100)} % (objectiu ≥ 80 %)` : ""].filter(Boolean),
+  };
+
+  // Strength
+  const gym = acts7.filter((a) => /strength/i.test(a.sport_name ?? ""));
+  const gymMin = gym.reduce((s, a) => s + (a.duration_s ?? 0) / 60, 0);
+  const strength: StateCard = {
+    key: "gym", title: "Força", href: "#pla",
+    tone: gym.length > 3 || (gym.length && gymMin / gym.length > 75) ? "warn" : gym.length >= 2 ? "good" : gym.length === 1 ? "ok" : "bad",
+    score: Math.round(clamp((gym.length / 2) * 100)),
+    label: `${gym.length} ${gym.length === 1 ? "sessió" : "sessions"}`,
+    summary: gym.length > 3 ? "Més gimnàs del previst: pot restar frescor a la carrera." : gym.length && gymMin / gym.length > 75 ? "Sessions massa llargues: el pla les vol de 50-60 min per no restar frescor a la carrera." : gym.length >= 2 ? "Dins del pla (A + B, i C si hi cap)." : "Per sota de les 2 sessions previstes.",
+    facts: [gym.length ? `${Math.round(gymMin)} min en total · ${Math.round(gymMin / gym.length)} min per sessió` : "Cap sessió als últims 7 dies", "Pla: 2 sessions de 50-60 min"],
+  };
+
+  // Nutrition
+  const F = D.food;
+  const fdays = (F?.days ?? []).filter((d) => d.day >= from7 && d.day <= today && (d.prot ?? 0) + (d.hc ?? 0) > 0);
+  const pcts = fdays.map((d) => {
+    const t = d.type && F!.targets[d.type];
+    return t ? { p: (d.prot ?? 0) / t.prot, h: (d.hc ?? 0) / t.hc, cur: d.day === today } : null;
+  }).filter((x): x is { p: number; h: number; cur: boolean } => !!x && !x.cur);
+  const pAvg = pcts.length ? pcts.reduce((s, x) => s + x.p, 0) / pcts.length : null;
+  const hAvg = pcts.length ? pcts.reduce((s, x) => s + x.h, 0) / pcts.length : null;
+  const nutTone: Tone = !fdays.length ? "none" : pAvg == null ? "ok" : pAvg >= 0.95 && hAvg! >= 0.85 && hAvg! <= 1.15 ? "good" : pAvg < 0.85 || hAvg! < 0.75 ? "bad" : "warn";
+  const nutrition: StateCard = {
+    key: "food", title: "Alimentació", tone: nutTone, href: "#menjar",
+    score: pAvg != null ? Math.round(clamp(((pAvg + Math.min(hAvg!, 2 - hAvg!)) / 2) * 100)) : null,
+    label: !fdays.length ? "Sense registre" : pAvg == null ? "Primer dia" : nutTone === "good" ? "Bona" : nutTone === "bad" ? "Insuficient" : "Millorable",
+    summary: !fdays.length ? "Apunta els àpats al full per creuar-los amb l'entrenament." : pAvg == null ? "Només hi ha el dia d'avui, encara en curs." : hAvg! < 0.85 ? "Falten hidrats per a la càrrega que fas." : pAvg < 0.95 ? "Falta proteïna per recuperar bé." : "Proteïna i hidrats ajustats a la càrrega.",
+    facts: [`${fdays.length} dies registrats`, pAvg != null ? `Proteïna ${Math.round(pAvg * 100)} % · hidrats ${Math.round(hAvg! * 100)} % de l'objectiu` : ""].filter(Boolean),
+  };
+
+  // Global reading
+  let verdict = "";
+  if (recTone === "bad" || recTone === "warn") verdict = "El cos demana marge: setmana per prioritzar el son i les sessions suaus.";
+  else if (effTone === "bad" || effTone === "warn") verdict = highInt ? `${recTone === "good" ? "Bona recuperació" : "Recuperació correcta"}, però massa intensitat: baixa el ritme dels dies suaus.` : "Càrrega alta: no hi afegeixis més aquesta setmana.";
+  else if (nutTone === "bad") verdict = "Entrenes bé però menges curt: la recuperació en sortirà perjudicada.";
+  else if (recTone === "good") verdict = "Bon estat per assimilar la càrrega: segueix el pla.";
+  else verdict = "Setmana correcta. Mantén el pla i vigila el son.";
+  const tones = [recovery, effort, strength, nutrition].map((c) => c.tone);
+  const overall: Tone = tones.includes("bad") ? "bad" : tones.filter((t) => t === "warn").length >= 1 ? "warn" : tones.every((t) => t === "good" || t === "none") ? "good" : "ok";
+  return { cards: [recovery, effort, strength, nutrition], verdict, overall, rec: recTone, highInt, sl7 };
+}
+
+function stateCard(c: StateCard) {
+  const col = TONE_C[c.tone];
+  return `<a class="sc" href="${c.href ?? "#"}" style="--t:${col}">${ring((c.score ?? 0) / 100, 64, 7, col, `<text x="32" y="37" text-anchor="middle" class="rv xs">${c.score ?? "—"}</text>`)}
+  <div><p class="ml">${esc(c.title)}</p><p class="sl">${esc(c.label)}</p><p class="ss">${esc(c.summary)}</p><ul class="sf">${c.facts.map((f) => `<li>${esc(f)}</li>`).join("")}</ul></div></a>`;
+}
+
+interface Upcoming { day: string; kind: "run" | "gym"; title: string; sub: string; href?: string; color: string }
+function upcoming(n: number): Upcoming[] {
+  const doneToday = D.activities.some((a) => a.local_date === today && isOnFoot(a));
+  const runs: Upcoming[] = D.planned
+    .filter((p) => p.day > today || (p.day === today && !doneToday))
+    .map((p) => ({ day: p.day, kind: "run", title: p.title.replace(/^S\d+\s*·\s*/, ""), sub: [p.distance_km && `${p.distance_km} km`, p.duration_min && `≈ ${p.duration_min} min`].filter(Boolean).join(" · "), color: "#E8FF00" }));
+  const gyms: Upcoming[] = [];
+  for (const mon of [mondayOf(today), addDays(mondayOf(today), 7)]) {
+    if (mon < PLAN_WEEKS[0].monday && addDays(mon, 7) <= PLAN_WEEKS[0].monday) continue;
+    const gd = gymDays(mon);
+    const doneN = weekActual(mon).gym.length;
+    const order = (Object.keys(gd) as ("A" | "B" | "C")[]).sort((a, b) => gd[a] - gd[b]);
+    order.forEach((k, i) => {
+      const day = addDays(mon, gd[k]);
+      if (i < doneN || day < today || day < PLAN_WEEKS[0].monday) return;
+      const s = GYM.find((g) => g.key === k)!;
+      gyms.push({ day, kind: "gym", title: `Força ${k} · ${s.name}${s.optional ? " (opcional)" : ""}`, sub: `${s.minutes} min · ${s.exercises.length} exercicis`, href: `#forca/${k}`, color: s.color });
+    });
+  }
+  return [...runs, ...gyms].sort((a, b) => a.day.localeCompare(b.day) || (a.kind === "gym" ? 1 : -1)).slice(0, n);
+}
+
+const dayName = (d: string) => (d === today ? "Avui" : d === addDays(today, 1) ? "Demà" : new Date(d + "T12:00").toLocaleDateString("ca", { weekday: "long" }).replace(/^./, (c) => c.toUpperCase()) + " " + dm(d));
+
+function todayRecs(st: ReturnType<typeof weekState>) {
+  const recs: { icon: string; title: string; text: string; tone: Tone; href?: string }[] = [];
+  const plannedToday = D.planned.filter((p) => p.day === today);
+  const doneToday = D.activities.filter((a) => a.local_date === today);
+  const runDone = doneToday.filter(isOnFoot);
+  const gymToday = upcoming(8).filter((u) => u.kind === "gym" && u.day === today);
+  const tomorrow = D.planned.filter((p) => p.day === addDays(today, 1)).sort((a, b) => (b.duration_min ?? 0) - (a.duration_min ?? 0))[0];
+  const hard = (t: string) => /sèrie|series|llindar|tempo|qualitat|interval|test/i.test(t);
+
+  // 1. Session
+  if (runDone.length) {
+    const a = runDone[0];
+    recs.push({ icon: "✓", tone: "good", title: "Sortida feta", text: `${a.name ?? a.sport_name}: ${a.distance_m ? (a.distance_m / 1000).toFixed(1) + " km, " : ""}${formatDuration(a.duration_s)}${a.avg_hr ? `, ${a.avg_hr} ppm de mitjana` : ""}. Ara toca recuperar: 25-30 g de proteïna i hidrats en la primera hora, i estirar bessons.`, href: `#activitat/${a.id}` });
+  } else if (plannedToday.length) {
+    const p = plannedToday[0];
+    if (hard(p.title) && (st.rec === "bad" || st.rec === "warn"))
+      recs.push({ icon: "⚠", tone: "warn", title: "Canvia la qualitat per suau", text: `Toca «${p.title}», però la recuperació és baixa. Fes-la com a rodatge suau sota ${P.easyCeiling} ppm i deixa les sèries per quan l'HRV torni al rang.` });
+    else
+      recs.push({ icon: "🏃", tone: "ok", title: p.title.replace(/^S\d+\s*·\s*/, ""), text: hard(p.title) ? "Escalfa 15 min suau abans de les sèries i fes la tornada a la calma caminant." : `Tot sota ${P.easyCeiling} ppm: si en pujada el superes, camina. ${p.duration_min && p.duration_min >= 90 ? "Porta un gel cada 30-40 min a partir de l'hora." : ""}` });
+  } else if (!gymToday.length) {
+    recs.push({ icon: "🛋", tone: "good", title: "Dia de descans", text: "Descans real: com a molt caminar o mobilitat suau. És part del pla." });
+  }
+  // 2. Gym
+  for (const g of gymToday) recs.push({ icon: "💪", tone: "ok", title: g.title, text: `${g.sub}. Toca per obrir la fitxa amb els exercicis i els vídeos.${g.title.includes("A ") || g.title.includes(" B") ? " Si avui també corres, millor després de la sortida." : ""}`, href: g.href });
+  // 3. Tomorrow long run
+  if (tomorrow && (tomorrow.duration_min ?? 0) >= 100)
+    recs.push({ icon: "⛰", tone: "ok", title: "Demà, tirada llarga", text: `«${tomorrow.title.replace(/^S\d+\s*·\s*/, "")}». Avui res de cames al gimnàs, sopar amb hidrats (arròs, pasta o patata) i prepara gels i aigua.` });
+  // 4. Nutrition today
+  const F = D.food;
+  const fd = F?.days.find((d) => d.day === today);
+  const footMin = runDone.reduce((s, a) => s + (a.duration_s ?? 0) / 60, 0) || plannedToday.reduce((s, p) => s + (p.duration_min ?? 0), 0);
+  const suggested = fd?.type ?? (footMin === 0 ? "Descans" : footMin < 60 ? "Suau" : footMin <= 90 ? "Moderat" : "Llarg");
+  const tgt = F?.targets[suggested];
+  if (tgt) {
+    const p = fd?.prot ?? 0, h = fd?.hc ?? 0;
+    recs.push({ icon: "🍽", tone: p >= tgt.prot * 0.95 ? "good" : "ok", title: `Menjar: dia ${suggested.toLowerCase()}`, href: "#menjar", text: `${fd ? `Portes ${Math.round(p)} g de proteïna i ${Math.round(h)} g d'hidrats. ` : ""}Objectiu: ${Math.round(tgt.prot)} g de proteïna i ${Math.round(tgt.hc)} g d'hidrats${fd ? ` (falten ${Math.max(0, Math.round(tgt.prot - p))} g i ${Math.max(0, Math.round(tgt.hc - h))} g)` : ""}.${fd?.type ? "" : " Marca el tipus de dia al full."}` });
+  }
+  // 5. Sleep
+  if (st.sl7 != null && st.sl7 < 420) recs.push({ icon: "🌙", tone: "warn", title: "Dorm més aquesta nit", text: `Aquesta setmana dorms ${hm(st.sl7)} de mitjana. Intenta ser al llit abans de les 23:30: és la millor eina de recuperació que tens.` });
+  // 6. Intensity
+  if (st.highInt) recs.push({ icon: "❤", tone: "warn", title: `Sostre de ${P.easyCeiling} ppm`, text: "Massa sortides intenses aquests dies. Les sessions suaus han de ser suaus de veritat: activa l'alerta de FC al COROS." });
+  // 7. Rule-based signals not already covered
+  for (const i of ruleInsights(D.daily, D.activities, today, P.easyCeiling))
+    if (!/intensitat|suau/i.test(i.title) && !/son/i.test(i.title)) recs.push({ icon: i.level === "professional" ? "⚕" : "📈", tone: i.level === "caution" || i.level === "professional" ? "warn" : "ok", title: i.title, text: i.detail });
+  return recs;
+}
+
 function viewToday() {
   const acts = D.activities;
   const daily = D.daily;
   const weeks = weeklySummary(acts, 12, today);
-  const w = weeks[weeks.length - 1];
   const fit = D.fitness[D.fitness.length - 1];
-  const todays = D.planned.filter((p) => p.day === today);
-  const next = D.planned.filter((p) => p.day > today).slice(0, 3);
   const phase = C.phases.find((p) => p.start <= today && p.end >= today);
-  const seasonStart = C.phases[0].start;
-  const elapsed = Math.max(0, Math.min(1, (Date.parse(today) - Date.parse(seasonStart)) / (Date.parse(C.date) - Date.parse(seasonStart))));
-  const { values } = readinessValues();
-  const rr = C.readiness.map((r, i) => ({ ...r, v: values[r.key] ?? 0, color: RCOL[i] }));
   const montsec = C.milestones[0];
+  const st = weekState();
+  const pw = currentPlanWeek();
   const z = zoneSplit(addDays(today, -27));
   const zTot = z.reduce((s, p) => s + p.value, 0);
   const easyPct = zTot ? Math.round(((z[0].value + z[1].value) / zTot) * 100) : null;
 
-  const plan = (list: typeof D.planned) =>
-    list
-      .map(
-        (p) =>
-          `<li class="${p.day === today ? "today" : ""}"><span class="pd">${p.day === today ? "AVUI" : new Date(p.day + "T12:00").toLocaleDateString("ca", { weekday: "short" }).toUpperCase() + " " + dm(p.day)}</span><span>${esc(p.title)}</span><span class="pm">${[
-            p.distance_km && `${p.distance_km} km`,
-            p.duration_min && `≈ ${p.duration_min} min`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}</span></li>`,
-      )
-      .join("");
+  // Food today
+  const F = D.food;
+  const fd = F?.days.find((d) => d.day === today);
+  const ft = fd?.type ? F!.targets[fd.type] : null;
+  const fMeals = F?.meals.filter((m) => m.day === today) ?? [];
+  const bar = (label: string, v: number, t: number | null, col: string) =>
+    `<div class="fbar"><div class="rl"><span>${label}</span><span class="num"><b>${Math.round(v)}</b>${t ? ` / ${Math.round(t)} g` : " g"}</span></div><div class="pb"><i style="width:${t ? Math.min(100, (v / t) * 100) : 0}%;background:${col}"></i></div></div>`;
+  const foodBox = F
+    ? `<a class="tbox" href="#menjar"><p class="tbt">🍽 Alimentació ${fd?.type ? `<span class="tag">Dia ${esc(fd.type.toLowerCase())}</span>` : ""}</p>${fd || fMeals.length ? bar("Proteïna", fd?.prot ?? fMeals.reduce((s, m) => s + (m.prot ?? 0), 0), ft?.prot ?? null, "#E8FF00") + bar("Hidrats", fd?.hc ?? fMeals.reduce((s, m) => s + (m.hc ?? 0), 0), ft?.hc ?? null, "#4a90d9") + `<p class="ms">${fMeals.length} registres · ${[...new Set(fMeals.map((m) => m.meal))].join(", ")}</p>` : `<p class="ms">Encara no hi ha res apuntat avui.</p>`}</a>`
+    : `<div class="tbox"><p class="tbt">🍽 Alimentació</p><p class="ms">Sense dades del full encara.</p></div>`;
+
+  const last4 = acts.slice(0, 4)
+    .map((a) => `<a class="act" href="#activitat/${a.id}" style="--k:${KIND[kindOf(a)]}"><span class="ad">${dayName(a.local_date)}</span><b>${esc(/^strength$/i.test(a.name ?? "") ? "Força" : a.name ?? a.sport_name)}</b><span class="ms">${[a.distance_m ? (a.distance_m / 1000).toFixed(1) + " km" : "", a.elev_gain_m ? "+" + a.elev_gain_m + " m" : "", formatDuration(a.duration_s), a.avg_hr ? a.avg_hr + " ppm" : ""].filter(Boolean).join(" · ")}</span>${a.avg_hr && isRun(a) ? `<i class="zt" style="background:${Z[zoneOf(a.avg_hr)].c}">${Z[zoneOf(a.avg_hr)].n.split(" ")[0]}</i>` : ""}</a>`)
+    .join("");
+  const next4 = upcoming(4)
+    .map((u) => `<a class="act" ${u.href ? `href="${u.href}"` : `href="#pla"`} style="--k:${u.color}"><span class="ad">${dayName(u.day)}</span><b>${u.kind === "gym" ? "💪 " : "🏃 "}${esc(u.title)}</b><span class="ms">${esc(u.sub)}</span></a>`)
+    .join("");
+
+  const recs = todayRecs(st);
 
   return `
-  <div class="hero">
-    <div class="hl">
-      <p class="eb">${esc(C.label)}${phase ? ` · Fase ${C.phases.indexOf(phase) + 1}: ${esc(phase.name)}` : ""}</p>
-      <h1 class="ht">${esc(C.name)}</h1>
-      <p class="hs">${C.distanceKm} km · ${C.elevationGainM.toLocaleString("ca")} m D+ · ${esc(C.date.split("-").reverse().join("/"))}</p>
-      <div class="hn"><div><b class="num">${daysUntil(C.date, today)}</b><span>dies per a la cursa</span></div>
-      <div><b class="num">${daysUntil(montsec.date, today)}</b><span>dies per al ${esc(montsec.name.replace("Marató del ", ""))}</span></div>
-      <div><b class="num">${Math.round(elapsed * 100)}<small>%</small></b><span>temporada feta</span></div></div>
-      <div class="pb big"><i style="width:${Math.max(1, elapsed * 100)}%"></i></div>
-    </div>
-    <a class="hr" href="#repte"><p class="eb hrt">Capacitat actual vs. el que demana la cursa · 120 dies</p>${rings(rr.map((r) => ({ pct: r.v / r.target, color: r.color })), 190, 15, 5)}
-      <ul class="rlg">${rr.map((r) => `<li><b style="background:${r.color}"></b><span>${esc(r.label)}</span><em class="num">${r.v.toFixed(r.unit === "m" ? 0 : 1)}/${r.target} ${r.unit}</em></li>`).join("")}</ul>
-    </a>
+  <div class="topline">
+    <div><p class="eb">${esc(C.label)}${phase ? ` · Fase ${C.phases.indexOf(phase) + 1}` : ""}${pw ? ` · Setmana ${pw.n} de 17` : ""}</p><h1 class="h1" style="margin:4px 0 0">${new Date(today + "T12:00").toLocaleDateString("ca", { weekday: "long", day: "numeric", month: "long" }).replace(/^./, (c) => c.toUpperCase())}</h1></div>
+    <div class="cds"><a href="#repte"><b class="num">${daysUntil(C.date, today)}</b><span>dies · Ultra Pirineu</span></a><a href="#repte"><b class="num">${daysUntil(montsec.date, today)}</b><span>dies · Montsec</span></a></div>
   </div>
 
-  ${section("Pla d'aquests dies", (todays.length || next.length ? `<ul class="plan">${plan(todays)}${plan(next)}</ul>` : empty("Cap sessió al calendari del COROS.")) + `<a class="more" href="#pla">Pla setmanal i sessions de força →</a>`, "Calendari del COROS")}
+  <section class="state" style="--t:${TONE_C[st.overall]}">
+    <div class="sh"><h2>1 · Estat de la setmana</h2><span>Últims 7 dies · COROS + força + alimentació</span></div>
+    <p class="verdict"><i></i>${esc(st.verdict)}</p>
+    <div class="scs">${st.cards.map(stateCard).join("")}</div>
+    <p class="note">Puntuacions de The Strive calculades amb regles simples sobre les teves dades (no és un diagnòstic). Recuperació = HRV 40 % + FC en repòs 30 % + son 30 %.</p>
+  </section>
 
   ${section(
-    "El teu cos",
+    "2 · Avui",
+    `<div class="today3">${foodBox}
+      <div class="tbox"><p class="tbt">⏮ Últimes activitats</p><div class="acts">${last4 || empty("Cap activitat.")}</div><a class="more" href="#activitats">Totes →</a></div>
+      <div class="tbox"><p class="tbt">⏭ Properes sessions</p><div class="acts">${next4 || empty("Res programat.")}</div><a class="more" href="#pla">Pla de la setmana →</a></div>
+    </div>`,
+  )}
+
+  ${section(
+    "3 · Recomanacions per avui",
+    `<ul class="recs">${recs.map((r) => `<li style="--t:${TONE_C[r.tone]}">${r.href ? `<a href="${r.href}">` : "<div>"}<span class="ri">${r.icon}</span><div><b>${esc(r.title)}</b><p>${esc(r.text)}</p></div>${r.href ? "</a>" : "</div>"}</li>`).join("")}</ul>`,
+  )}
+
+  ${section(
+    "4 · El teu cos",
     `<div class="bgrid">${bodyCard("HRV nocturna", "hrv_avg_ms", "ms", (v) => v.toFixed(0), { better: "up", band: true })}${bodyCard("FC en repòs", "resting_hr", "ppm", (v) => v.toFixed(0), { better: "down" })}${bodyCard("Son", "sleep_total_min", "", (v) => `${Math.floor(v / 60)}h${String(Math.round(v % 60)).padStart(2, "0")}`, { better: "up" })}${bodyCard("Estrès mitjà", "stress_avg", "", (v) => v.toFixed(0), { better: "down" })}</div>`,
     "Font: COROS · ▲▼ respecte la teva mitjana",
   )}
 
-  ${section("Coach insight", insightList(ruleInsights(daily, acts, today, P.easyCeiling)), "Regles sobre les teves dades · no és consell mèdic")}
-
   ${section(
-    "Intensitat · últimes 4 setmanes",
-    `<div class="zwrap"><div class="zbig">${ring((easyPct ?? 0) / 100, 120, 12, (easyPct ?? 0) >= 80 ? "#7bd88f" : (easyPct ?? 0) >= 60 ? "#E8FF00" : "#ff6b5b", `<text x="60" y="64" text-anchor="middle" class="rv">${easyPct ?? "—"}%</text><text x="60" y="82" text-anchor="middle" class="rl2">suau</text>`)}<p class="ms">Objectiu ≥ 80 % en Z1-Z2</p></div><div class="zr">${zoneBar(z)}<p class="note">Temps de carrera segons la FC mitjana de cada sortida (aproximació per sessió). Z2 acaba a ${P.easyCeiling} ppm.</p></div></div>`,
+    "Intensitat · 4 setmanes",
+    `<div class="zwrap"><div class="zbig">${ring((easyPct ?? 0) / 100, 120, 12, (easyPct ?? 0) >= 80 ? "#7bd88f" : (easyPct ?? 0) >= 60 ? "#E8FF00" : "#ff6b5b", `<text x="60" y="64" text-anchor="middle" class="rv">${easyPct ?? "—"}%</text><text x="60" y="82" text-anchor="middle" class="rl2">suau</text>`)}<p class="ms">Objectiu ≥ 80 % en Z1-Z2</p></div><div class="zr">${zoneBar(z)}<p class="note">Temps de carrera segons la FC mitjana de cada sortida. Z2 acaba a ${P.easyCeiling} ppm.</p></div></div>`,
   )}
 
   ${section(
     "Forma",
     fit
-      ? `<div class="grid">${metric("VO2max", fit.vo2max)}${metric("Ritme llindar", formatPace(fit.threshold_pace_s_km as number))}${metric("Predicció marató", formatDuration(fit.pred_marathon_s as number))}${metric("Càrrega curta/llarga", [...daily].reverse().find((d) => d.load_ratio != null)?.load_ratio ?? null, "", "1,0-1,3 = progressió segura")}</div>`
+      ? `<div class="grid">${metric("VO2max", fit.vo2max)}${metric("Ritme llindar", formatPace(fit.threshold_pace_s_km as number))}${metric("Predicció marató", formatDuration(fit.pred_marathon_s as number))}${metric("Càrrega curta/llarga", [...daily].reverse().find((d) => d.load_ratio != null)?.load_ratio ?? null, "", "0,8-1,3 = progressió segura")}</div>`
       : empty("Encara no hi ha mètriques d'EvoLab."),
     fit ? `COROS EvoLab · ${dm(fit.day)}` : "",
   )}
 
-  ${section(
-    "Calendari d'entrenament",
-    heatDays(26).length ? heatmap(heatDays(26), 26) : "",
-    "Últimes 26 setmanes · passa el dit per veure el detall",
-  )}
+  ${section("Hores per setmana", `${stackedWeeks(weeksByKind(12), "h")}${kindLegend()}<p class="note">Número sobre cada columna: km de carrera. Setmana actual emmarcada.</p>`, "Últimes 12 setmanes")}
 
-  ${section(
-    "Hores per setmana",
-    `<div class="grid">${metric("Km aquesta setmana", w.run_km, "km")}${metric("Desnivell", w.elev_gain_m, "m D+")}${metric("Hores", w.hours, "h")}${metric("Sessions", `${w.run_sessions} + ${w.strength_sessions}`, "", "carrera + força")}</div>
-    ${stackedWeeks(weeksByKind(12), "h")}${kindLegend()}<p class="note">Número sobre cada columna: km de carrera. Setmana actual emmarcada.</p>`,
-    "Últimes 12 setmanes",
-  )}`;
+  ${section("Calendari d'entrenament", heatmap(heatDays(26), 26), "Últimes 26 setmanes")}
+
+  <a class="hero mini" href="#repte"><div class="hl"><p class="eb">Capacitat actual vs. el que demana la cursa</p><p class="ms">El millor dels últims 120 dies. Toca per veure el repte complet.</p></div>
+    ${rings(C.readiness.map((r, i) => ({ pct: (readinessValues().values[r.key] ?? 0) / r.target, color: RCOL[i] })), 120, 10, 4)}</a>`;
 }
+
 let healthRange = 90;
 function viewHealth() {
   const all = D.daily;
@@ -699,7 +875,7 @@ function viewData() {
 // ── router ────────────────────────────────────────────────────────────────
 
 const ROUTES: [string, string, () => string][] = [
-  ["avui", "Avui", viewToday],
+  ["avui", "Resum", viewToday],
   ["pla", "Pla", viewPlan],
   ["menjar", "Menjar", viewFood],
   ["salut", "Salut", viewHealth],
