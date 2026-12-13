@@ -1,0 +1,50 @@
+name: "Strive · Connectar COROS"
+
+# Executa'l un cop (o quan caduqui l'accés). Obre el registre del pas
+# «Inicia sessió a COROS», fes clic a l'enllaç i autoritza The Strive.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: strive-store
+  cancel-in-progress: false
+
+jobs:
+  connect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: _strive
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: _strive/package-lock.json
+      - run: npm ci
+      - name: Inicia sessió a COROS
+        env:
+          STRIVE_PASSWORD: ${{ secrets.STRIVE_PASSWORD }}
+          COROS_ISSUER: https://mcpus.coros.com
+        run: npm run connect
+      - name: Primera sincronització
+        env:
+          STRIVE_PASSWORD: ${{ secrets.STRIVE_PASSWORD }}
+          STRIVE_TRIGGER: connexio
+        run: npm run sync
+      - name: Desa
+        if: always()
+        run: |
+          cd ..
+          git config user.name "the-strive-bot"
+          git config user.email "the-strive-bot@users.noreply.github.com"
+          git add _strive/store.enc jordicrisol/index.html 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "strive: connexió COROS"
+          git pull --rebase --autostash
+          git push

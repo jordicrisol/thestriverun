@@ -1,0 +1,50 @@
+name: "Strive · Sincronitzar"
+
+on:
+  schedule:
+    - cron: "17 5 * * *" # cada dia, 06:17 (hivern) / 07:17 (estiu) hora de Barcelona
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Opcional: torna a llegir des d'aquesta data (AAAA-MM-DD)"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: strive-store
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: _strive
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: _strive/package-lock.json
+      - run: npm ci
+      - name: COROS → dades xifrades → pàgina
+        env:
+          STRIVE_PASSWORD: ${{ secrets.STRIVE_PASSWORD }}
+          STRIVE_TRIGGER: ${{ github.event_name == 'schedule' && 'diari' || 'manual' }}
+          STRIVE_SINCE: ${{ inputs.since }}
+        run: npm run sync
+      - name: Desa
+        if: always()
+        run: |
+          cd ..
+          git config user.name "the-strive-bot"
+          git config user.email "the-strive-bot@users.noreply.github.com"
+          git add _strive/store.enc jordicrisol/index.html 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "strive: sincronització $(date -u +%F)"
+          git pull --rebase --autostash
+          git push
