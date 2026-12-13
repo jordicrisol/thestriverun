@@ -13,6 +13,7 @@ import {
   type Insight,
 } from "../metrics";
 import { bars, line } from "./charts";
+import { ADJUST_RULES, GYM, GYM_DAYS, PLAN_WEEKS, PRIORITIES, type PlanWeek } from "../plan";
 import { heatmap, ring, rings, spark, stackedWeeks, timeline, zoneBar } from "./visuals";
 import type { ViewActivity, ViewData } from "./model";
 
@@ -203,7 +204,7 @@ function viewToday() {
     </a>
   </div>
 
-  ${section("Pla d'aquests dies", todays.length || next.length ? `<ul class="plan">${plan(todays)}${plan(next)}</ul>` : empty("Cap sessió al calendari del COROS."), "Calendari del COROS")}
+  ${section("Pla d'aquests dies", (todays.length || next.length ? `<ul class="plan">${plan(todays)}${plan(next)}</ul>` : empty("Cap sessió al calendari del COROS.")) + `<a class="more" href="#pla">Pla setmanal i sessions de força →</a>`, "Calendari del COROS")}
 
   ${section(
     "El teu cos",
@@ -418,6 +419,138 @@ function viewChallenge() {
     `Des del ${dm(start)}`,
   )}`;
 }
+// ── Pla i força ───────────────────────────────────────────────────────────
+
+const DOW = ["DL", "DT", "DC", "DJ", "DV", "DS", "DG"];
+const PHASE_C: Record<string, string> = { Base: "#6b7a0a", Descàrrega: "#3a3a3a", Específica: "#a9c400", Pic: "#E8FF00", Afinament: "#4a90d9", Cursa: "#ff6b5b" };
+
+function currentPlanWeek() {
+  const mon = mondayOf(today);
+  return PLAN_WEEKS.find((w) => w.monday === mon) ?? (today < PLAN_WEEKS[0].monday ? PLAN_WEEKS[0] : null);
+}
+
+function weekActual(monday: string) {
+  const end = addDays(monday, 6);
+  const acts = D.activities.filter((a) => a.local_date >= monday && a.local_date <= end);
+  return {
+    acts,
+    km: acts.filter(isRun).reduce((s, a) => s + (a.distance_m ?? 0) / 1000, 0),
+    dplus: acts.filter(isOnFoot).reduce((s, a) => s + (a.elev_gain_m ?? 0), 0),
+    hours: acts.filter(isOnFoot).reduce((s, a) => s + (a.duration_s ?? 0) / 3600, 0),
+    gym: acts.filter((a) => /strength/i.test(a.sport_name ?? "")).sort((a, b) => a.start_time.localeCompare(b.start_time)),
+  };
+}
+const parseH = (s: string) => {
+  const m = s.match(/(\d+)\s*h(?:\s*(\d+))?/);
+  return m ? Number(m[1]) + (m[2] ? Number(m[2]) / 60 : 0) : null;
+};
+
+function gymDays(monday: string) {
+  const planned = D.planned.filter((p) => p.day >= monday && p.day <= addDays(monday, 6));
+  const weekend = planned.filter((p) => p.day >= addDays(monday, 5)).sort((a, b) => (b.duration_min ?? 0) - (a.duration_min ?? 0))[0];
+  const longIdx = weekend ? (Date.parse(weekend.day) - Date.parse(monday)) / 86_400_000 : 5;
+  const out: Record<string, number> = { ...GYM_DAYS };
+  for (const k of ["A", "B"] as const) if (out[k] === longIdx - 1) out[k] = Math.max(0, out[k] - 1);
+  return out;
+}
+
+function progressBar(label: string, done: number, target: number | null, unit: string, color = "var(--lime)") {
+  const pct = target ? Math.min(100, (done / target) * 100) : 0;
+  return `<div class="pbx"><div class="rl"><span>${esc(label)}</span><span class="num"><b>${done.toFixed(unit === "m" || unit === "sessions" ? 0 : 1)}</b> / ${target ?? "—"} ${unit}</span></div><div class="pb"><i style="width:${pct}%;background:${color}"></i></div></div>`;
+}
+
+function seasonChart(cur: PlanWeek | null) {
+  const W = 640, H = 210, top = 20, bottom = 34, left = 30;
+  const max = 70;
+  const bw = (W - left) / PLAN_WEEKS.length;
+  const y = (v: number) => top + (H - top - bottom) * (1 - v / max);
+  let out = [0, 35, 70].map((g) => `<line x1="${left}" x2="${W}" y1="${y(g)}" y2="${y(g)}" class="grid"/><text x="${left - 6}" y="${y(g) + 4}" class="ax" text-anchor="end">${g}</text>`).join("");
+  PLAN_WEEKS.forEach((w, i) => {
+    const km = parseFloat(w.km) || 0;
+    const x = left + i * bw + bw * 0.12;
+    const bwid = bw * 0.76;
+    const isCur = cur?.n === w.n;
+    out += `<rect x="${x}" y="${y(km)}" width="${bwid}" height="${y(0) - y(km)}" rx="2" fill="${PHASE_C[w.phase]}" opacity="${isCur ? 1 : 0.55}"><title>Setmana ${w.n} (${dm(w.monday)}) · ${w.phase} · ${w.km} km · ${w.dplus ?? "—"} m D+ · tirada ${w.long}</title></rect>`;
+    if (w.monday <= today) {
+      const act = weekActual(w.monday).km;
+      out += `<line x1="${x - 1}" x2="${x + bwid + 1}" y1="${y(Math.min(act, max))}" y2="${y(Math.min(act, max))}" stroke="#f0f0f0" stroke-width="2.5"><title>Fet: ${act.toFixed(1)} km</title></line>`;
+    }
+    if (isCur) out += `<text x="${x + bwid / 2}" y="${y(km) - 6}" class="ax" text-anchor="middle" style="fill:var(--lime);font-weight:700">ARA</text>`;
+    out += `<text x="${x + bwid / 2}" y="${H - 18}" class="ax" text-anchor="middle">${w.n}</text>`;
+    if (i % 2 === 0) out += `<text x="${x + bwid / 2}" y="${H - 5}" class="ax" text-anchor="middle" style="font-size:8px">${dm(w.monday)}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" style="max-width:900px">${out}</svg>
+  <ul class="zleg">${Object.entries(PHASE_C).map(([k, c]) => `<li><b style="background:${c}"></b>${k}</li>`).join("")}<li><b style="background:#f0f0f0;height:3px"></b>Km fets</li></ul>`;
+}
+
+function viewPlan() {
+  const cur = currentPlanWeek();
+  const monday = cur?.monday ?? mondayOf(today);
+  const act = weekActual(monday);
+  const gd = gymDays(monday);
+  const gymDone = act.gym;
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const day = addDays(monday, i);
+    const planned = D.planned.filter((p) => p.day === day);
+    const done = act.acts.filter((a) => a.local_date === day && !/strength/i.test(a.sport_name ?? ""));
+    const gymHere = (Object.keys(gd) as ("A" | "B" | "C")[]).filter((k) => gd[k] === i);
+    const gymActs = gymDone.filter((a) => a.local_date === day);
+    const isToday = day === today, past = day < today;
+    const items =
+      planned
+        .map((p) => {
+          const ok = done.length > 0;
+          return `<div class="it run ${ok ? "ok" : past ? "miss" : ""}"><span class="ic">${ok ? "✓" : "🏃"}</span><span>${esc(p.title.replace(/^S\d+\s*·\s*/, ""))}<small>${[p.distance_km && `${p.distance_km} km`, p.duration_min && `≈ ${p.duration_min} min`].filter(Boolean).join(" · ")}</small></span></div>`;
+        })
+        .join("") +
+      (planned.length ? "" : done.map((a) => `<div class="it run ok"><span class="ic">✓</span><span>${esc(a.name ?? a.sport_name)}<small>${a.distance_m ? (a.distance_m / 1000).toFixed(1) + " km · " : ""}${formatDuration(a.duration_s)}</small></span></div>`).join("")) +
+      gymHere
+        .map((k) => {
+          const s = GYM.find((g) => g.key === k)!;
+          const order = (Object.keys(gd) as ("A" | "B" | "C")[]).sort((a, b) => gd[a] - gd[b] || a.localeCompare(b));
+          const ok = order.indexOf(k) < gymDone.length;
+          return `<a class="it gym ${ok ? "ok" : ""}" href="#forca/${k}" style="--g:${s.color}"><span class="gl">${k}</span><span>${esc(s.name)}${s.optional ? " (opcional)" : ""}<small>${s.minutes} min · ${s.exercises.length} exercicis</small></span></a>`;
+        })
+        .join("") +
+      (gymActs.length && !gymHere.length ? `<div class="it gym ok" style="--g:#7bd88f"><span class="gl">✓</span><span>Força<small>${formatDuration(gymActs[0].duration_s)}</small></span></div>` : "");
+    return `<div class="day ${isToday ? "today" : ""} ${past ? "past" : ""}"><p class="dh"><b>${DOW[i]}</b><span>${dm(day)}</span>${isToday ? '<em>AVUI</em>' : ""}</p>${items || '<p class="rest">Descans</p>'}</div>`;
+  }).join("");
+
+  const tH = cur ? parseH(cur.time) : null;
+  return `<p class="eb">Pla fins al Montsec · 17 setmanes</p>
+  <h1 class="h1">${cur ? `Setmana ${cur.n} <span class="ph" style="background:${PHASE_C[cur.phase]}">${cur.phase}</span>` : "Pla setmanal"}</h1>
+  ${cur ? `<div class="focus"><span>Focus de la setmana</span><b>${esc(cur.focus)}</b><em>Tirada llarga: ${esc(cur.long)}</em></div>` : ""}
+  ${cur ? `<div class="pbg">${progressBar("Km de carrera", act.km, parseFloat(cur.km) || null, "km")}${progressBar("Desnivell", act.dplus, cur.dplus, "m", "#a9c400")}${progressBar("Hores a peu", act.hours, tH, "h", "#7bd88f")}${progressBar("Força", gymDone.length, 2, "sessions", "#4a90d9")}</div>` : ""}
+  ${section("Aquesta setmana", `<div class="week">${days}</div><p class="note">Curses: calendari del COROS. Força: dia proposat (cap sessió de cames el dia abans de la tirada llarga). Toca una sessió A, B o C per veure els exercicis. ✓ = fet segons el COROS.</p>`, `Setmana del ${dm(monday)}`)}
+  ${section(
+    "Sessions de força",
+    `<div class="gcards">${GYM.map((s) => `<a class="gcard" href="#forca/${s.key}" style="--g:${s.color}"><span class="gbig">${s.key}</span><div><p class="gn">${esc(s.name)}</p><p class="ms">${s.minutes} min · ${s.exercises.length} exercicis${s.optional ? " · opcional" : ""}</p><p class="gx">${s.exercises.map((e) => esc(e.name.split(" (")[0])).join(" · ")}</p></div><span class="go">→</span></a>`).join("")}</div>`,
+  )}
+  ${section("Si la setmana es complica", `<ol class="prio">${PRIORITIES.map((p) => `<li><b>${esc(p.t)}</b><span>${esc(p.d)}</span></li>`).join("")}</ol><ul class="rules">${ADJUST_RULES.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>`, "Ordre d'importància")}
+  ${section("Les 17 setmanes", seasonChart(cur) + `<div class="tw"><table class="pt"><thead><tr><th>#</th><th>Setmana</th><th>Fase</th><th>Km</th><th>D+</th><th>Temps</th><th>Tirada llarga</th><th>Focus</th></tr></thead><tbody>${PLAN_WEEKS.map(
+    (w) => `<tr class="${cur?.n === w.n ? "on" : w.monday < mondayOf(today) ? "done" : ""}"><td>${w.n}</td><td>${dm(w.monday)}</td><td><i class="pdot" style="background:${PHASE_C[w.phase]}"></i>${w.phase}</td><td>${w.km}</td><td>${w.dplus?.toLocaleString("ca") ?? "—"}</td><td>${w.time}</td><td>${esc(w.long)}</td><td>${esc(w.focus)}</td></tr>`,
+  ).join("")}</tbody></table></div>`, "Barres: previst · línia blanca: fet")}`;
+}
+
+function viewGym(key: string) {
+  const s = GYM.find((g) => g.key === key.toUpperCase());
+  if (!s) return empty("Sessió no trobada.");
+  return `<a class="back" href="#pla">← Pla</a>
+  <div class="ghero" style="--g:${s.color}"><span class="gbig">${s.key}</span><div><p class="eb" style="color:var(--g)">Sessió de força${s.optional ? " · opcional" : ""}</p><h1 class="h1" style="margin:4px 0 6px">${esc(s.name)}</h1><p class="ms">${s.minutes} min · ${s.exercises.length} exercicis</p></div></div>
+  <p class="lead">${esc(s.when)}</p>
+  <div class="tips"><div><span>🔥 Escalfament</span><p>${esc(s.warmup)}</p></div><div><span>💪 Duresa</span><p>${esc(s.effort)}</p></div><div><span>🔢 Com llegir-ho</span><p>«3 × 8» vol dir 3 tandes de 8 repeticions, amb el descans indicat entre tanda i tanda.</p></div></div>
+  <ol class="exs">${s.exercises
+    .map(
+      (e, i) => `<li style="--g:${s.color}"><div class="exh"><span class="exn">${i + 1}</span><div><p class="exi">${esc(e.id)}</p><p class="ext">${esc(e.name)}</p></div></div>
+      <div class="chips"><span>${esc(e.sets)}</span><span>⏱ ${esc(e.rest)}</span></div>
+      <p class="exhow">${esc(e.how)}</p>
+      <a class="vid" href="${esc(e.video)}" target="_blank" rel="noopener noreferrer">▶ Veure el vídeo</a></li>`,
+    )
+    .join("")}</ol>
+  <p class="note">Els vídeos són de webs externes en anglès; s'entenen sense so. Apunta els pesos a la fitxa de la sessió per pujar-los quan totes les tandes et surtin amb marge.</p>
+  <div class="gnav">${GYM.filter((g) => g.key !== s.key).map((g) => `<a href="#forca/${g.key}" style="--g:${g.color}">Sessió ${g.key} · ${esc(g.name)} →</a>`).join("")}</div>`;
+}
+
 function viewData() {
   const syncs = D.syncs
     .map(
@@ -447,6 +580,7 @@ function viewData() {
 
 const ROUTES: [string, string, () => string][] = [
   ["avui", "Avui", viewToday],
+  ["pla", "Pla", viewPlan],
   ["salut", "Salut", viewHealth],
   ["activitats", "Activitats", viewActivities],
   ["repte", "Repte", viewChallenge],
@@ -456,8 +590,8 @@ const ROUTES: [string, string, () => string][] = [
 function render() {
   const hash = location.hash.slice(1) || "avui";
   const [route, arg] = hash.split("/");
-  const html = route === "activitat" ? viewActivity(arg) : (ROUTES.find((r) => r[0] === route) ?? ROUTES[0])[2]();
-  const active = route === "activitat" ? "activitats" : route;
+  const html = route === "activitat" ? viewActivity(arg) : route === "forca" ? viewGym(arg ?? "A") : (ROUTES.find((r) => r[0] === route) ?? ROUTES[0])[2]();
+  const active = route === "activitat" ? "activitats" : route === "forca" ? "pla" : route;
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", (a as HTMLElement).dataset.nav === active));
   $("#view").innerHTML = html;
   window.scrollTo(0, 0);
