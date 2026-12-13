@@ -48,6 +48,8 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "Executa: $run"
       - uses: actions/checkout@v4
+        with:
+          ref: main # la web es publica des de main
         if: steps.when.outputs.run == 'true'
       - uses: actions/setup-node@v4
         if: steps.when.outputs.run == 'true'
@@ -73,5 +75,5 @@ jobs:
           git add _strive/store.enc jordicrisol/index.html 2>/dev/null || true
           git diff --cached --quiet && exit 0
           git commit -m "strive: sincronització $(date -u +%F)"
-          git pull --rebase --autostash
-          git push
+          git pull --rebase --autostash origin main
+          git push origin HEAD:main
