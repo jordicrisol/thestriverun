@@ -13,6 +13,7 @@ import {
   type Insight,
 } from "../metrics";
 import { bars, line } from "./charts";
+import { heatmap, ring, rings, spark, stackedWeeks, timeline, zoneBar } from "./visuals";
 import type { ViewActivity, ViewData } from "./model";
 
 declare global {
@@ -61,10 +62,96 @@ const insightList = (items: Insight[]) =>
         .join("")}</ul>`
     : empty("Cap senyal destacable segons les teves dades recents.");
 
-function weeklyCharts(weeks: ReturnType<typeof weeklySummary>) {
-  const rows = (k: "run_km" | "elev_gain_m") =>
-    weeks.map((w, i) => ({ label: dm(w.week), value: w[k], tone: i === weeks.length - 1 ? ("hi" as const) : undefined, title: `Setmana del ${dm(w.week)}: ${w[k]}` }));
-  return `<div class="g2"><div><p class="cap">Km de carrera per setmana</p>${bars(rows("run_km"), { unit: "km" })}</div><div><p class="cap">Desnivell positiu per setmana (m)</p>${bars(rows("elev_gain_m"), { unit: "m" })}</div></div>`;
+// ── shared visual helpers ──────────────────────────────────────────────────
+
+const Z = [
+  { n: "Z1 recuperació", max: 127, c: "#5a5a5a" },
+  { n: "Z2 suau", max: 145, c: "#E8FF00" },
+  { n: "Z3 tempo", max: 158, c: "#f5a623" },
+  { n: "Z4 llindar", max: 168, c: "#ff7a45" },
+  { n: "Z5 màxim", max: 999, c: "#ff3b3b" },
+];
+const zoneOf = (hr: number) => Z.findIndex((z) => hr <= z.max);
+const KIND = { run: "#E8FF00", trail: "#a9c400", strength: "#7bd88f", other: "#4a90d9" } as const;
+const kindOf = (a: ViewActivity): keyof typeof KIND =>
+  /trail/i.test(a.sport_name ?? "") ? "trail" : isRun(a) ? "run" : /strength/i.test(a.sport_name ?? "") ? "strength" : "other";
+const KIND_LABEL = { run: "Carrera", trail: "Trail", strength: "Força", other: "Altres" };
+
+function heatDays(weeks: number) {
+  const start = addDays(mondayOf(today), -7 * (weeks - 1));
+  const byDay = new Map<string, ViewActivity[]>();
+  for (const a of D.activities) if (a.local_date >= start) (byDay.get(a.local_date) ?? byDay.set(a.local_date, []).get(a.local_date)!).push(a);
+  const out = [];
+  for (let i = 0; i < weeks * 7; i++) {
+    const day = addDays(start, i);
+    const acts = day > today ? [] : byDay.get(day) ?? [];
+    const hours = acts.reduce((s, a) => s + (a.duration_s ?? 0) / 3600, 0);
+    const kinds = acts.map(kindOf);
+    const kind = kinds.includes("trail") ? "trail" : kinds.includes("run") ? "run" : kinds.includes("strength") ? "strength" : kinds.length ? "other" : "";
+    const label = `${day}: ${acts.length ? acts.map((a) => `${a.name ?? a.sport_name} (${formatDuration(a.duration_s)})`).join(" · ") : "descans"}`;
+    out.push({ day, hours, label, kind: kind as "run" | "trail" | "strength" | "other" | "", gym: kinds.includes("strength") });
+  }
+  return out;
+}
+
+function zoneSplit(from: string) {
+  const t = [0, 0, 0, 0, 0];
+  for (const a of D.activities) if (isRun(a) && a.local_date >= from && a.avg_hr) t[zoneOf(a.avg_hr)] += (a.duration_s ?? 0) / 3600;
+  return Z.map((z, i) => ({ label: z.n, value: t[i], color: z.c }));
+}
+
+function weeksByKind(n: number) {
+  const first = addDays(mondayOf(today), -7 * (n - 1));
+  const rows = Array.from({ length: n }, (_, i) => ({ week: addDays(first, 7 * i), h: { run: 0, trail: 0, strength: 0, other: 0 }, km: 0 }));
+  for (const a of D.activities) {
+    const r = rows.find((w) => w.week === mondayOf(a.local_date));
+    if (!r) continue;
+    r.h[kindOf(a)] += (a.duration_s ?? 0) / 3600;
+    if (isRun(a)) r.km += (a.distance_m ?? 0) / 1000;
+  }
+  return rows.map((r, i) => ({
+    label: dm(r.week),
+    current: i === n - 1,
+    note: r.km ? `${Math.round(r.km)}` : "",
+    parts: (Object.keys(KIND) as (keyof typeof KIND)[]).map((k) => ({ v: r.h[k], c: KIND[k], n: KIND_LABEL[k] })),
+  }));
+}
+const kindLegend = () =>
+  `<ul class="zleg">${(Object.keys(KIND) as (keyof typeof KIND)[]).map((k) => `<li><b style="background:${KIND[k]}"></b>${KIND_LABEL[k]}</li>`).join("")}</ul>`;
+
+/** Readiness = best values proven in the last 120 days (current capacity). */
+const READY_DAYS = 120;
+function readinessValues() {
+  const start = C.phases[0].start;
+  const from = addDays(today, -(READY_DAYS - 1));
+  const acts = D.activities.filter((a) => a.local_date >= from);
+  const weeks = weeklySummary(acts, Math.ceil(READY_DAYS / 7), today);
+  const values: Record<string, number> = {
+    longestOnFootH: acts.filter(isOnFoot).reduce((m, a) => Math.max(m, a.duration_s ?? 0), 0) / 3600,
+    longestRunKm: acts.filter(isRun).reduce((m, a) => Math.max(m, a.distance_m ?? 0), 0) / 1000,
+    maxWeekDplus: weeks.reduce((m, w) => Math.max(m, w.elev_gain_m), 0),
+    maxWeekHours: weeks.reduce((m, w) => Math.max(m, w.hours), 0),
+  };
+  return { values, weeks, acts, start };
+}
+const RCOL = ["#E8FF00", "#a9c400", "#7bd88f", "#4a90d9"];
+
+function bodyCard(label: string, field: keyof (typeof D.daily)[number], unit: string, fmt: (v: number) => string, opts: { better: "up" | "down"; band?: boolean } ) {
+  const rows = D.daily.filter((d) => d.day >= addDays(today, -29));
+  const vals = rows.map((d) => (typeof d[field] === "number" ? (d[field] as number) : null));
+  const last = [...rows].reverse().find((d) => d[field] != null);
+  const v = last ? (last[field] as number) : null;
+  const base = windowMean(D.daily, field as never, 28, today);
+  let tone = "", arrow = "";
+  if (v != null && base != null) {
+    const diff = (v - base) / base;
+    const good = opts.better === "up" ? diff > 0.03 : diff < -0.03;
+    const bad = opts.better === "up" ? diff < -0.05 : diff > 0.05;
+    tone = good ? "good" : bad ? "warn" : "";
+    arrow = diff > 0.02 ? "▲" : diff < -0.02 ? "▼" : "●";
+  }
+  const band = opts.band && last?.hrv_range_low != null ? { low: last.hrv_range_low, high: last.hrv_range_high } : {};
+  return `<div class="bc"><p class="ml">${esc(label)}</p><div class="bcv"><span class="mv num">${v == null ? "—" : fmt(v)}<small>${unit}</small></span><span class="ms ${tone}">${arrow} ${base != null ? `mitjana 28 d: ${fmt(base)}` : ""}</span></div>${spark(vals, { w: 220, h: 48, fill: true, ...band })}<p class="ms">Últims 30 dies${last ? ` · ${dm(last.day)}` : ""}</p></div>`;
 }
 
 // ── views ─────────────────────────────────────────────────────────────────
@@ -74,24 +161,24 @@ function viewToday() {
   const daily = D.daily;
   const weeks = weeklySummary(acts, 12, today);
   const w = weeks[weeks.length - 1];
-  const rev = [...daily].reverse();
-  const rhr = rev.find((d) => d.resting_hr != null);
-  const hrv = rev.find((d) => d.hrv_avg_ms != null);
-  const sleep = rev.find((d) => d.sleep_total_min != null);
-  const load = rev.find((d) => d.load_ratio != null);
   const fit = D.fitness[D.fitness.length - 1];
-  const ez = easyShare(acts, P.easyCeiling, addDays(today, -13));
   const todays = D.planned.filter((p) => p.day === today);
   const next = D.planned.filter((p) => p.day > today).slice(0, 3);
   const phase = C.phases.find((p) => p.start <= today && p.end >= today);
-  const hrvTone = hrv?.hrv_range_low != null ? (hrv.hrv_avg_ms! < hrv.hrv_range_low ? "warn" : hrv.hrv_avg_ms! > hrv.hrv_range_high! ? "good" : "") : "";
-  const ezTone = ez.share == null ? "" : ez.share >= 0.8 ? "good" : ez.share < 0.6 ? "bad" : "warn";
+  const seasonStart = C.phases[0].start;
+  const elapsed = Math.max(0, Math.min(1, (Date.parse(today) - Date.parse(seasonStart)) / (Date.parse(C.date) - Date.parse(seasonStart))));
+  const { values } = readinessValues();
+  const rr = C.readiness.map((r, i) => ({ ...r, v: values[r.key] ?? 0, color: RCOL[i] }));
+  const montsec = C.milestones[0];
+  const z = zoneSplit(addDays(today, -27));
+  const zTot = z.reduce((s, p) => s + p.value, 0);
+  const easyPct = zTot ? Math.round(((z[0].value + z[1].value) / zTot) * 100) : null;
 
   const plan = (list: typeof D.planned) =>
     list
       .map(
         (p) =>
-          `<li><span class="pd">${p.day === today ? "Avui" : dm(p.day)}</span><span>${esc(p.title)}</span><span class="pm">${[
+          `<li class="${p.day === today ? "today" : ""}"><span class="pd">${p.day === today ? "AVUI" : new Date(p.day + "T12:00").toLocaleDateString("ca", { weekday: "short" }).toUpperCase() + " " + dm(p.day)}</span><span>${esc(p.title)}</span><span class="pm">${[
             p.distance_km && `${p.distance_km} km`,
             p.duration_min && `≈ ${p.duration_min} min`,
           ]
@@ -101,48 +188,57 @@ function viewToday() {
       .join("");
 
   return `
-  <a class="card" href="#repte"><div><p class="eb">${esc(C.label)}${phase ? ` · ${esc(phase.name)}` : ""}</p><p class="ct">${esc(C.name)}</p></div><div class="cd"><b class="num">${daysUntil(C.date, today)}</b><span>dies</span></div></a>
-  ${section("Avui", todays.length || next.length ? `<ul class="plan">${plan(todays)}${plan(next)}</ul>` : empty("Cap sessió al calendari del COROS."), "Calendari del COROS")}
-  ${section("Coach insight", insightList(ruleInsights(daily, acts, today, P.easyCeiling)), "Regles sobre les teves línies de base · no és IA ni consell mèdic")}
+  <div class="hero">
+    <div class="hl">
+      <p class="eb">${esc(C.label)}${phase ? ` · Fase ${C.phases.indexOf(phase) + 1}: ${esc(phase.name)}` : ""}</p>
+      <h1 class="ht">${esc(C.name)}</h1>
+      <p class="hs">${C.distanceKm} km · ${C.elevationGainM.toLocaleString("ca")} m D+ · ${esc(C.date.split("-").reverse().join("/"))}</p>
+      <div class="hn"><div><b class="num">${daysUntil(C.date, today)}</b><span>dies per a la cursa</span></div>
+      <div><b class="num">${daysUntil(montsec.date, today)}</b><span>dies per al ${esc(montsec.name.replace("Marató del ", ""))}</span></div>
+      <div><b class="num">${Math.round(elapsed * 100)}<small>%</small></b><span>temporada feta</span></div></div>
+      <div class="pb big"><i style="width:${Math.max(1, elapsed * 100)}%"></i></div>
+    </div>
+    <a class="hr" href="#repte"><p class="eb hrt">Capacitat actual vs. el que demana la cursa · 120 dies</p>${rings(rr.map((r) => ({ pct: r.v / r.target, color: r.color })), 190, 15, 5)}
+      <ul class="rlg">${rr.map((r) => `<li><b style="background:${r.color}"></b><span>${esc(r.label)}</span><em class="num">${r.v.toFixed(r.unit === "m" ? 0 : 1)}/${r.target} ${r.unit}</em></li>`).join("")}</ul>
+    </a>
+  </div>
+
+  ${section("Pla d'aquests dies", todays.length || next.length ? `<ul class="plan">${plan(todays)}${plan(next)}</ul>` : empty("Cap sessió al calendari del COROS."), "Calendari del COROS")}
+
   ${section(
-    "Your body",
-    `<div class="grid">${metric("FC en repòs", rhr?.resting_hr, "ppm", rhr ? dm(rhr.day) : "")}${metric(
-      "HRV nocturna",
-      hrv?.hrv_avg_ms,
-      "ms",
-      hrv?.hrv_range_low != null ? `Rang ${hrv.hrv_range_low}–${hrv.hrv_range_high} ms` : "",
-      hrvTone,
-    )}${metric("Son", sleep ? hm(sleep.sleep_total_min) : null, "", sleep?.sleep_score != null ? `Puntuació ${sleep.sleep_score}` : "")}${metric(
-      "Càrrega curta / llarga",
-      load?.load_ratio,
-      "",
-      load ? `${load.load_short} / ${load.load_long} · ${load.load_comment ?? ""}` : "",
-      load && load.load_ratio! > 1.3 ? "warn" : "",
-    )}</div>`,
-    "Font: COROS",
+    "El teu cos",
+    `<div class="bgrid">${bodyCard("HRV nocturna", "hrv_avg_ms", "ms", (v) => v.toFixed(0), { better: "up", band: true })}${bodyCard("FC en repòs", "resting_hr", "ppm", (v) => v.toFixed(0), { better: "down" })}${bodyCard("Son", "sleep_total_min", "", (v) => `${Math.floor(v / 60)}h${String(Math.round(v % 60)).padStart(2, "0")}`, { better: "up" })}${bodyCard("Estrès mitjà", "stress_avg", "", (v) => v.toFixed(0), { better: "down" })}</div>`,
+    "Font: COROS · ▲▼ respecte la teva mitjana",
   )}
+
+  ${section("Coach insight", insightList(ruleInsights(daily, acts, today, P.easyCeiling)), "Regles sobre les teves dades · no és consell mèdic")}
+
   ${section(
-    "Your performance",
+    "Intensitat · últimes 4 setmanes",
+    `<div class="zwrap"><div class="zbig">${ring((easyPct ?? 0) / 100, 120, 12, (easyPct ?? 0) >= 80 ? "#7bd88f" : (easyPct ?? 0) >= 60 ? "#E8FF00" : "#ff6b5b", `<text x="60" y="64" text-anchor="middle" class="rv">${easyPct ?? "—"}%</text><text x="60" y="82" text-anchor="middle" class="rl2">suau</text>`)}<p class="ms">Objectiu ≥ 80 % en Z1-Z2</p></div><div class="zr">${zoneBar(z)}<p class="note">Temps de carrera segons la FC mitjana de cada sortida (aproximació per sessió). Z2 acaba a ${P.easyCeiling} ppm.</p></div></div>`,
+  )}
+
+  ${section(
+    "Forma",
     fit
-      ? `<div class="grid">${metric("VO2max estimat", fit.vo2max)}${metric("Ritme llindar", formatPace(fit.threshold_pace_s_km as number))}${metric(
-          "Predicció marató",
-          formatDuration(fit.pred_marathon_s as number),
-        )}${metric("Temps suau (≤" + P.easyCeiling + " ppm)", ez.share != null ? Math.round(ez.share * 100) : null, "%", `${ez.sessions} sortides, 2 setmanes · objectiu ≥ 80 %`, ezTone)}</div>`
+      ? `<div class="grid">${metric("VO2max", fit.vo2max)}${metric("Ritme llindar", formatPace(fit.threshold_pace_s_km as number))}${metric("Predicció marató", formatDuration(fit.pred_marathon_s as number))}${metric("Càrrega curta/llarga", [...daily].reverse().find((d) => d.load_ratio != null)?.load_ratio ?? null, "", "1,0-1,3 = progressió segura")}</div>`
       : empty("Encara no hi ha mètriques d'EvoLab."),
     fit ? `COROS EvoLab · ${dm(fit.day)}` : "",
   )}
+
   ${section(
-    "Training status",
-    `<div class="grid">${metric("Km aquesta setmana", w.run_km, "km")}${metric("Desnivell", w.elev_gain_m, "m D+")}${metric("Temps total", w.hours, "h")}${metric(
-      "Sessions",
-      `${w.run_sessions} + ${w.strength_sessions}`,
-      "",
-      "carrera + força",
-    )}</div>${weeklyCharts(weeks)}`,
-    "Últimes 12 setmanes · setmana actual en groc",
+    "Calendari d'entrenament",
+    heatDays(26).length ? heatmap(heatDays(26), 26) : "",
+    "Últimes 26 setmanes · passa el dit per veure el detall",
+  )}
+
+  ${section(
+    "Hores per setmana",
+    `<div class="grid">${metric("Km aquesta setmana", w.run_km, "km")}${metric("Desnivell", w.elev_gain_m, "m D+")}${metric("Hores", w.hours, "h")}${metric("Sessions", `${w.run_sessions} + ${w.strength_sessions}`, "", "carrera + força")}</div>
+    ${stackedWeeks(weeksByKind(12), "h")}${kindLegend()}<p class="note">Número sobre cada columna: km de carrera. Setmana actual emmarcada.</p>`,
+    "Últimes 12 setmanes",
   )}`;
 }
-
 let healthRange = 90;
 function viewHealth() {
   const all = D.daily;
@@ -216,12 +312,13 @@ function viewActivities() {
   const rows = list
     .map((a) => {
       const hot = isRun(a) && (a.avg_hr ?? 0) > P.easyCeiling;
-      return `<a class="row" href="#activitat/${a.id}"><span class="rd">${dm(a.local_date)}</span><span class="rn">${esc(a.name ?? a.sport_name)}<small>${esc(a.sport_name)}</small></span><span class="num">${
+      const zc = a.avg_hr ? Z[zoneOf(a.avg_hr)].c : "#2a2a2a";
+      return `<a class="row" href="#activitat/${a.id}" style="--k:${KIND[kindOf(a)]}"><span class="rd">${dm(a.local_date)}</span><span class="rn"><i class="kd"></i>${esc(a.name ?? a.sport_name)}<small>${esc(a.sport_name)}${a.avg_hr ? ` · <b style="color:${zc}">${Z[zoneOf(a.avg_hr)].n}</b>` : ""}</small></span><span class="num">${
         a.distance_m ? (a.distance_m / 1000).toFixed(1) + " km" : a.strength_sets ? a.strength_sets + " sèries" : ""
       }</span><span class="num">${formatDuration(a.duration_s)}</span><span class="num">${a.elev_gain_m != null ? "+" + a.elev_gain_m : ""}</span><span class="num ${hot ? "warn" : ""}">${a.avg_hr ?? "—"}</span></a>`;
     })
     .join("");
-  return `<div class="tabs">${tabs}</div>
+  return `${section("Últim any", heatmap(heatDays(52), 52))}<div class="tabs" style="margin-top:22px">${tabs}</div>
   <div class="rows"><div class="row hd"><span>Data</span><span>Activitat</span><span>Dist.</span><span>Temps</span><span>D+</span><span>FC</span></div>${rows || ""}</div>
   ${list.length ? "" : empty("Cap activitat.")}
   <p class="note">FC en groc: carrera amb mitjana per sobre de ${P.easyCeiling} ppm. Es mostren les ${list.length} més recents.</p>`;
@@ -275,43 +372,35 @@ function viewActivity(id: string) {
 }
 
 function viewChallenge() {
-  const start = C.phases[0].start;
-  const acts = D.activities.filter((a) => a.local_date >= start);
-  const nW = Math.max(1, Math.round((Date.parse(mondayOf(today)) - Date.parse(mondayOf(start))) / (7 * 86_400_000)) + 1);
-  const weeks = start <= today ? weeklySummary(acts, Math.min(nW, 60), today) : [];
+  const { values, start } = readinessValues();
+  const nWs = Math.max(1, Math.round((Date.parse(mondayOf(today)) - Date.parse(mondayOf(start))) / (7 * 86_400_000)) + 1);
+  const weeks = start <= today ? weeklySummary(D.activities.filter((a) => a.local_date >= start), Math.min(nWs, 60), today) : [];
   const tot = weeks.reduce((t, w) => ({ km: t.km + w.run_km, d: t.d + w.elev_gain_m, h: t.h + w.hours }), { km: 0, d: 0, h: 0 });
   const phase = C.phases.find((p) => p.start <= today && p.end >= today);
-  const span = Date.parse(C.date) - Date.parse(start);
-  const pct = Math.min(100, Math.max(0, ((Date.parse(today) - Date.parse(start)) / span) * 100));
-  const values: Record<string, number> = {
-    longestOnFootH: acts.filter(isOnFoot).reduce((m, a) => Math.max(m, a.duration_s ?? 0), 0) / 3600,
-    longestRunKm: acts.filter(isRun).reduce((m, a) => Math.max(m, a.distance_m ?? 0), 0) / 1000,
-    maxWeekDplus: weeks.reduce((m, w) => Math.max(m, w.elev_gain_m), 0),
-    maxWeekHours: weeks.reduce((m, w) => Math.max(m, w.hours), 0),
-  };
-  const ready = C.readiness
-    .map((r) => {
-      const v = values[r.key] ?? 0;
-      return `<li><div class="rl"><span><small>${esc(r.dim)}</small>${esc(r.label)}</span><span class="num">${v.toFixed(r.unit === "m" ? 0 : 1)} / ${r.target} ${r.unit}</span></div><div class="pb"><i style="width:${Math.min(100, (v / r.target) * 100)}%"></i></div></li>`;
-    })
+  const rr = C.readiness.map((r, i) => ({ ...r, v: values[r.key] ?? 0, color: RCOL[i] }));
+  const nW = Math.min(weeks.length || 1, 44);
+  const ready = rr
+    .map(
+      (r) =>
+        `<div class="rc">${ring(r.v / r.target, 92, 9, r.color, `<text x="46" y="51" text-anchor="middle" class="rv sm">${Math.round(Math.min(1, r.v / r.target) * 100)}%</text>`)}<div><p class="ml">${esc(r.dim)}</p><p class="it">${esc(r.label)}</p><p class="num big2">${r.v.toFixed(r.unit === "m" ? 0 : 1)} <small>/ ${r.target} ${r.unit}</small></p></div></div>`,
+    )
     .join("");
   return `<p class="eb">${esc(C.label)}</p><h1 class="h1">${esc(C.name)}</h1>
-  <div class="grid">${metric("Compte enrere", daysUntil(C.date, today), "dies", C.date + (C.confirmed ? "" : " · data per confirmar"), C.confirmed ? "" : "warn")}${metric(
-    "Distància / desnivell",
-    `${C.distanceKm} km`,
-    "",
-    `${C.elevationGainM} m D+ · ${C.location}`,
-  )}${metric("Fase actual", phase ? C.phases.indexOf(phase) + 1 : "—", "", phase?.name ?? (start > today ? `Comença el ${dm(start)}` : ""))}${metric("Pla", "Document", "", "Avaluació i pla fins al Montsec")}</div>
+  <div class="grid">${metric("Compte enrere", daysUntil(C.date, today), "dies", C.date.split("-").reverse().join("/") + (C.confirmed ? "" : " · per confirmar"), C.confirmed ? "" : "warn")}${metric("Distància", C.distanceKm, "km", `${C.elevationGainM.toLocaleString("ca")} m D+`)}${metric(
+    "Fase actual",
+    phase ? C.phases.indexOf(phase) + 1 : "—",
+    "/ 6",
+    phase?.name ?? (start > today ? `Comença el ${dm(start)}` : ""),
+  )}${metric("Lloc", "Bagà", "", "Cadí-Moixeró")}</div>
   <p class="note"><a href="${esc(C.planUrl)}" target="_blank" rel="noopener">Obre el pla complet →</a></p>
-  ${section(
-    "Road to Ultra Pirineu",
-    `<div class="pb big"><i style="width:${pct}%"></i></div><ol class="phases">${C.phases
+  ${section("Road to Ultra Pirineu", `${timeline(start, C.date, today, C.phases, C.milestones.map((m) => ({ name: m.name.replace("Marató del ", "").toUpperCase(), date: m.date })))}
+    <ol class="phases">${C.phases
       .map(
         (p, i) =>
-          `<li class="${p === phase ? "on" : ""}"><p class="pd">${i + 1}. ${dm(p.start)} – ${dm(p.end)}</p><p class="pn">${esc(p.name)}</p><p class="pg">${esc(p.goals.join(" · "))}</p></li>`,
+          `<li class="${p === phase ? "on" : p.end < today ? "done" : ""}"><p class="pd">${i + 1} · ${dm(p.start)} – ${dm(p.end)}</p><p class="pn">${esc(p.name)}</p><p class="pg">${esc(p.goals.join(" · "))}</p></li>`,
       )
-      .join("")}</ol>`,
-  )}
+      .join("")}</ol>`)}
+  ${section("Ultra readiness", `<div class="rgrid">${ready}</div><p class="note">El millor que has demostrat els últims 120 dies, comparat amb el que caldrà per als 100 km. No és una probabilitat d'acabar. Pendents de registre: tolerància digestiva (70-80 g/h), sortida nocturna, material obligatori i reconeixement del recorregut.</p>`)}
   ${section(
     "Fites intermèdies",
     `<ul class="plan">${C.milestones
@@ -325,12 +414,10 @@ function viewChallenge() {
     "Volum acumulat",
     start > today
       ? empty(`La preparació comença el ${dm(start)}.`)
-      : `<div class="grid g3">${metric("Km de carrera", tot.km.toFixed(0), "km")}${metric("Desnivell", tot.d.toFixed(0), "m")}${metric("Hores", tot.h.toFixed(1), "h")}</div>${weeklyCharts(weeks)}`,
+      : `<div class="grid g3">${metric("Km de carrera", tot.km.toFixed(0), "km")}${metric("Desnivell", tot.d.toFixed(0), "m")}${metric("Hores", tot.h.toFixed(1), "h")}</div>${stackedWeeks(weeksByKind(nW), "h")}${kindLegend()}`,
     `Des del ${dm(start)}`,
-  )}
-  ${section("Ultra readiness", `<ul class="ready">${ready}</ul><p class="note">Criteris mesurats durant la preparació. No és una probabilitat d'acabar. Pendents de registre: tolerància digestiva (70-80 g/h), sortida nocturna, material obligatori i reconeixement del recorregut.</p>`, "Des de l'inici de la preparació")}`;
+  )}`;
 }
-
 function viewData() {
   const syncs = D.syncs
     .map(
