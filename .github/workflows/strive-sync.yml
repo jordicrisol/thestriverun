@@ -1,8 +1,15 @@
 name: "Strive · Sincronitzar"
 
 on:
+  # 12:00, 17:30 i 20:30 hora de Barcelona. GitHub programa en UTC, així que hi ha
+  # els horaris d'hivern (UTC+1) i d'estiu (UTC+2); el primer pas descarta el que no toca.
   schedule:
-    - cron: "17 5 * * *" # cada dia, 06:17 (hivern) / 07:17 (estiu) hora de Barcelona
+    - cron: "0 11 * * *"   # 12:00 hivern
+    - cron: "30 16 * * *"  # 17:30 hivern
+    - cron: "30 19 * * *"  # 20:30 hivern
+    - cron: "0 10 * * *"   # 12:00 estiu
+    - cron: "30 15 * * *"  # 17:30 estiu
+    - cron: "30 18 * * *"  # 20:30 estiu
   workflow_dispatch:
     inputs:
       since:
@@ -24,21 +31,39 @@ jobs:
       run:
         working-directory: _strive
     steps:
+      - name: Comprova l'horari (hivern/estiu)
+        id: when
+        working-directory: .
+        run: |
+          run=true
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            offset=$(TZ=Europe/Madrid date +%z)
+            case "${{ github.event.schedule }}" in
+              "0 11 * * *"|"30 16 * * *"|"30 19 * * *") [ "$offset" = "+0100" ] || run=false ;;
+              *) [ "$offset" = "+0200" ] || run=false ;;
+            esac
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "Executa: $run"
       - uses: actions/checkout@v4
+        if: steps.when.outputs.run == 'true'
       - uses: actions/setup-node@v4
+        if: steps.when.outputs.run == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: _strive/package-lock.json
       - run: npm ci
+        if: steps.when.outputs.run == 'true'
       - name: COROS → dades xifrades → pàgina
+        if: steps.when.outputs.run == 'true'
         env:
           STRIVE_PASSWORD: ${{ secrets.STRIVE_PASSWORD }}
           STRIVE_TRIGGER: ${{ github.event_name == 'schedule' && 'diari' || 'manual' }}
           STRIVE_SINCE: ${{ inputs.since }}
         run: npm run sync
       - name: Desa
-        if: always()
+        if: always() && steps.when.outputs.run == 'true'
         run: |
           cd ..
           git config user.name "the-strive-bot"
