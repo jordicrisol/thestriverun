@@ -1,0 +1,14 @@
+{
+  "kid": "b185d8d46f4b860c",
+  "jwk": {
+    "key_ops": [
+      "encrypt"
+    ],
+    "ext": true,
+    "alg": "RSA-OAEP-256",
+    "kty": "RSA",
+    "n": "qNCOpx0DWDxEmlJ7LGU6hdx-aZV1iqM7pjcxEn-HMNvpzQIWcoT6Sms05IMCB0OVzMIegL98JGBOwY8EWyidF0LY6OAz_iIQ5y77KUFe_GOITeLrx8NgBNadTStFKqvK8N1YtqTKinRCPFRTk8j8etmlhH19eZej6mBrxVl8YPsvvozFEJWISaQ6IYRUtvzR6Rc-_7jJlo2fAdCVxVqKKK_HkllCAoWCleEF9SSEEcC3N_fAS38x1OODuAPJNS66PyxgnU5-PY6tnvxqwphtPWNQUwehbir6Pp2-3Akap9p3tnPnXWs9Cwgg8wpKK3p57F10dmsfV19qOuByTRl5yPEgTQte9dHHVnr3xSZ7Z4vO10VuriWUHV8RDv_EROWy0rKTaTJOzLXsIThCQxoxiHW1uDtMnV2VwgY0lbgQXKA_uaeKE_08-hirNyXyipi0fqIYp0HXR2zPE72HXLN0ab-C6r7Hc4HqdjG_DlGljuk9woGQQJf3rT52VLqQ7WuP",
+    "e": "AQAB"
+  },
+  "note": "Clau pública de The Strive: xifra dades per a la Action. No és secreta."
+}
