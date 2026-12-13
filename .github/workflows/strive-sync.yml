@@ -1,12 +1,14 @@
 name: "Strive · Sincronitzar"
 
 on:
-  # 12:00, 17:30 i 20:30 hora de Barcelona. GitHub programa en UTC, així que hi ha
+  # 7:35, 12:00, 17:30 i 20:30 hora de Barcelona. GitHub programa en UTC, així que hi ha
   # els horaris d'hivern (UTC+1) i d'estiu (UTC+2); el primer pas descarta el que no toca.
   schedule:
+    - cron: "35 6 * * *"   # 7:35 hivern
     - cron: "0 11 * * *"   # 12:00 hivern
     - cron: "30 16 * * *"  # 17:30 hivern
     - cron: "30 19 * * *"  # 20:30 hivern
+    - cron: "35 5 * * *"   # 7:35 estiu
     - cron: "0 10 * * *"   # 12:00 estiu
     - cron: "30 15 * * *"  # 17:30 estiu
     - cron: "30 18 * * *"  # 20:30 estiu
@@ -39,7 +41,7 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ]; then
             offset=$(TZ=Europe/Madrid date +%z)
             case "${{ github.event.schedule }}" in
-              "0 11 * * *"|"30 16 * * *"|"30 19 * * *") [ "$offset" = "+0100" ] || run=false ;;
+              "35 6 * * *"|"0 11 * * *"|"30 16 * * *"|"30 19 * * *") [ "$offset" = "+0100" ] || run=false ;;
               *) [ "$offset" = "+0200" ] || run=false ;;
             esac
           fi
