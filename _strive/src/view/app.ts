@@ -421,10 +421,7 @@ function viewToday() {
 
   ${section("Hores per setmana", `${stackedWeeks(weeksByKind(12), "h")}${kindLegend()}<p class="note">Número sobre cada columna: km de carrera. Setmana actual emmarcada.</p>`, "Últimes 12 setmanes")}
 
-  ${section("Calendari d'entrenament", heatmap(heatDays(26), 26), "Últimes 26 setmanes")}
-
-  <a class="hero mini" href="#repte"><div class="hl"><p class="eb">Capacitat actual vs. el que demana la cursa</p><p class="ms">El millor dels últims 120 dies. Toca per veure el repte complet.</p></div>
-    ${rings(C.readiness.map((r, i) => ({ pct: (readinessValues().values[r.key] ?? 0) / r.target, color: RCOL[i] })), 120, 10, 4)}</a>`;
+  ${section("Calendari d'entrenament", heatmap(heatDays(26), 26), "Últimes 26 setmanes")}`;
 }
 
 let healthRange = 90;
@@ -977,12 +974,20 @@ function render() {
   window.scrollTo(0, 0);
 }
 
+function readyWidget() {
+  const { values } = readinessValues();
+  const rr = C.readiness.map((r, i) => ({ ...r, v: values[r.key] ?? 0, color: RCOL[i] }));
+  return `<a class="rw" href="#repte" title="Capacitat actual (millor dels últims 120 dies) vs. el que demana la cursa">
+    <p class="rwt">Capacitat vs. cursa</p>${rings(rr.map((r) => ({ pct: r.v / r.target, color: r.color })), 130, 10, 4)}
+    <ul>${rr.map((r) => `<li><b style="background:${r.color}"></b><span>${esc(r.label.replace("Setmana amb més ", "Setmana: ").replace("Sortida més llarga a peu", "Sortida més llarga"))}</span><em class="num">${Math.round(Math.min(1, r.v / r.target) * 100)}%</em></li>`).join("")}</ul></a>`;
+}
+
 function shell() {
   const nav = ROUTES.map(([k, l]) => `<a data-nav="${k}" href="#${k}">${l}</a>`).join("");
   document.body.innerHTML = `
   <header class="top"><a href="#avui" class="brand"><small>THE</small><span>STRIVE<i>.</i></span></a>
   <div class="meta"><b>${esc(P.name)}</b><span>${new Date().toLocaleDateString("ca", { weekday: "long", day: "numeric", month: "long", timeZone: P.timezone })}</span><span>COROS · ${dt(D.coros.last_sync_at)}</span></div></header>
-  <nav class="side">${nav}</nav><main id="view"></main><nav class="bottom">${nav}</nav>`;
+  <aside class="side">${readyWidget()}<nav class="sidenav">${nav}</nav></aside><main id="view"></main><nav class="bottom">${nav}</nav>`;
 }
 
 shell();
