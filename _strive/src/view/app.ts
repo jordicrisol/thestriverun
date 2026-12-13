@@ -567,7 +567,7 @@ function viewChallenge() {
   const ready = rr
     .map(
       (r) =>
-        `<div class="rc">${ring(r.v / r.target, 92, 9, r.color, `<text x="46" y="51" text-anchor="middle" class="rv sm">${Math.round(Math.min(1, r.v / r.target) * 100)}%</text>`)}<div><p class="ml">${esc(r.dim)}</p><p class="it">${esc(r.label)}</p><p class="num big2">${r.v.toFixed(r.unit === "m" ? 0 : 1)} <small>/ ${r.target} ${r.unit}</small></p></div></div>`,
+        `<div class="rc">${ring(r.v / r.target, 92, 9, r.color, `<text x="46" y="51" text-anchor="middle" class="rv sm">${Math.round(Math.min(1, r.v / r.target) * 100)}%</text>`)}<div><p class="ml">${esc(r.dim)}</p><p class="rit">${esc(r.label)}</p><p class="num big2">${r.v.toFixed(r.unit === "m" ? 0 : 1)} <small>/ ${r.target} ${r.unit}</small></p></div></div>`,
     )
     .join("");
   return `<p class="eb">${esc(C.label)}</p><h1 class="h1">${esc(C.name)}</h1>
