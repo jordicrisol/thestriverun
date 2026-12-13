@@ -551,6 +551,126 @@ function viewGym(key: string) {
   <div class="gnav">${GYM.filter((g) => g.key !== s.key).map((g) => `<a href="#forca/${g.key}" style="--g:${g.color}">Sessió ${g.key} · ${esc(g.name)} →</a>`).join("")}</div>`;
 }
 
+// ── Alimentació ───────────────────────────────────────────────────────────
+
+const MEAL_ORDER = ["Esmorzar", "Pre-entreno", "Durant entreno", "Post-entreno", "Mig matí", "Dinar", "Berenar", "Sopar", "Pica-pica", "Suplement", "Altres"];
+const MEAL_C: Record<string, string> = {
+  Esmorzar: "#E8FF00", "Mig matí": "#f5a623", Dinar: "#7bd88f", Berenar: "#2ec4b6", Sopar: "#4a90d9",
+  "Pica-pica": "#777", "Pre-entreno": "#a78bfa", "Durant entreno": "#e879f9", "Post-entreno": "#ff6b5b", Suplement: "#999", Altres: "#555",
+};
+const ST_C: Record<string, string> = { Verd: "#7bd88f", Taronja: "#f5a623", Vermell: "#ff6b5b", "En curs": "#E8FF00" };
+const TYPE_C: Record<string, string> = { Descans: "#555", Suau: "#2ec4b6", Moderat: "#4a90d9", Llarg: "#a78bfa" };
+
+function foodBars(days: { day: string; v: number | null; t: number | null; st: string | null }[], unit: string, color: string) {
+  const W = 640, H = 190, top = 14, bottom = 24, left = 34;
+  const max = Math.max(1, ...days.map((d) => Math.max(d.v ?? 0, d.t ?? 0))) * 1.1;
+  const nice = Math.ceil(max / 50) * 50;
+  const bw = (W - left) / Math.max(days.length, 1);
+  const y = (v: number) => top + (H - top - bottom) * (1 - v / nice);
+  let out = [0, nice / 2, nice].map((g) => `<line x1="${left}" x2="${W}" y1="${y(g)}" y2="${y(g)}" class="grid"/><text x="${left - 6}" y="${y(g) + 4}" class="ax" text-anchor="end">${g}</text>`).join("");
+  days.forEach((d, i) => {
+    const x = left + i * bw + bw * 0.15, w = bw * 0.7;
+    if (d.v != null) {
+      const ok = d.t ? d.v / d.t : null;
+      const fill = ok == null || d.st === "En curs" ? color : ok >= 0.95 && ok <= 1.1 ? "#7bd88f" : ok >= 0.85 && ok <= 1.2 ? color : "#ff6b5b";
+      out += `<rect x="${x}" y="${y(d.v)}" width="${w}" height="${y(0) - y(d.v)}" rx="3" fill="${fill}"><title>${dm(d.day)}: ${Math.round(d.v)} ${unit}${d.t ? ` de ${Math.round(d.t)} (${Math.round((d.v / d.t) * 100)} %)` : ""}</title></rect>`;
+    }
+    if (d.t != null) out += `<line x1="${x - 3}" x2="${x + w + 3}" y1="${y(d.t)}" y2="${y(d.t)}" stroke="#f0f0f0" stroke-width="2" stroke-dasharray="3 2"/>`;
+    if (d.st) out += `<circle cx="${x + w / 2}" cy="${H - 17}" r="3.5" fill="${ST_C[d.st] ?? "#555"}"/>`;
+    if (i % Math.ceil(days.length / 10) === 0 || i === days.length - 1) out += `<text x="${x + w / 2}" y="${H - 3}" class="ax" text-anchor="middle">${dm(d.day)}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart">${out}</svg>`;
+}
+
+function macroRing(label: string, v: number, t: number | null, color: string) {
+  const pct = t ? v / t : 0;
+  const c = !t ? color : pct >= 0.95 && pct <= 1.1 ? "#7bd88f" : pct > 1.2 ? "#ff6b5b" : color;
+  const falta = t != null ? Math.round(t - v) : null;
+  return `<div class="mring">${ring(Math.min(1, pct), 150, 14, c, `<text x="75" y="72" text-anchor="middle" class="rv">${Math.round(v)}<tspan class="rl2" dx="2">g</tspan></text><text x="75" y="94" text-anchor="middle" class="rl2">${t ? `de ${Math.round(t)} g` : ""}</text>`)}
+    <p class="mrl">${esc(label)}</p><p class="ms ${falta != null && falta < 0 ? "warn" : ""}">${falta == null ? "" : falta > 0 ? `Falten ${falta} g` : falta === 0 ? "Objectiu fet" : `${-falta} g per sobre`}</p></div>`;
+}
+
+function viewFood() {
+  const F = D.food;
+  if (!F || (!F.meals.length && !F.days.length))
+    return `<p class="eb">Alimentació</p><h1 class="h1">Alimentació</h1>${empty("Encara no han arribat dades del full «Registre d'alimentació setmanal». Arribaran amb la propera exportació automàtica.")}`;
+  const lastDay = [...F.days].filter((d) => (d.prot ?? 0) + (d.hc ?? 0) > 0).map((d) => d.day).sort().pop() ?? F.meals.map((m) => m.day).sort().pop()!;
+  const focus = F.days.some((d) => d.day === today && (d.prot ?? 0) + (d.hc ?? 0) > 0) || F.meals.some((m) => m.day === today) ? today : lastDay;
+  const dayRow = F.days.find((d) => d.day === focus);
+  const meals = F.meals.filter((m) => m.day === focus);
+  const prot = dayRow?.prot ?? meals.reduce((s, m) => s + (m.prot ?? 0), 0);
+  const hc = dayRow?.hc ?? meals.reduce((s, m) => s + (m.hc ?? 0), 0);
+  const tgt = dayRow?.type ? F.targets[dayRow.type] : null;
+  const acts = D.activities.filter((a) => a.local_date === focus);
+
+  const byMeal = MEAL_ORDER.map((k) => ({ k, items: meals.filter((m) => (MEAL_ORDER.includes(m.meal) ? m.meal : "Altres") === k) })).filter((g) => g.items.length);
+  const mealCards = byMeal
+    .map((g) => {
+      const p = g.items.reduce((s, m) => s + (m.prot ?? 0), 0), h = g.items.reduce((s, m) => s + (m.hc ?? 0), 0);
+      return `<li style="--m:${MEAL_C[g.k] ?? "#555"}"><div class="mh"><b>${esc(g.k)}</b><span class="num">${Math.round(p)} g prot · ${Math.round(h)} g HC</span></div>
+      <ul>${g.items.map((m) => `<li><span>${esc(m.what)}${m.qty ? `<small>${esc(m.qty)}</small>` : ""}${m.notes ? `<small class="nt">${esc(m.notes)}</small>` : ""}</span><span class="num mm">${m.prot != null ? Math.round(m.prot) : "—"} / ${m.hc != null ? Math.round(m.hc) : "—"}</span></li>`).join("")}</ul></li>`;
+    })
+    .join("");
+
+  // Source of protein / carbs by meal (whole log, last 14 days)
+  const from = addDays(focus, -13);
+  const recent = F.meals.filter((m) => m.day >= from && m.day <= focus);
+  const share = (k: "prot" | "hc") =>
+    MEAL_ORDER.map((name) => ({ label: name, value: recent.filter((m) => (MEAL_ORDER.includes(m.meal) ? m.meal : "Altres") === name).reduce((s, m) => s + (m[k] ?? 0), 0), color: MEAL_C[name] ?? "#555" })).filter((p) => p.value > 0);
+
+  const span = Array.from({ length: 14 }, (_, i) => addDays(focus, i - 13));
+  const dayOf = (d: string) => F.days.find((x) => x.day === d);
+  const series = (k: "prot" | "hc") =>
+    span.map((d) => {
+      const r = dayOf(d);
+      const v = r?.[k] ?? (F.meals.some((m) => m.day === d) ? F.meals.filter((m) => m.day === d).reduce((s, m) => s + (m[k] ?? 0), 0) : null);
+      const t = r?.type && F.targets[r.type] ? F.targets[r.type][k] : null;
+      return { day: d, v: v || v === 0 ? v : null, t, st: r?.status ?? null };
+    });
+  const logged = F.days.filter((d) => (d.prot ?? 0) + (d.hc ?? 0) > 0);
+  const rated = logged.filter((d) => d.status && d.status !== "En curs");
+  const avg = (k: "prot" | "hc", rows: typeof logged) => (rows.length ? rows.reduce((s, d) => s + (d[k] ?? 0), 0) / rows.length : null);
+  const last7 = logged.filter((d) => d.day > addDays(focus, -7));
+  const count = (st: string) => rated.filter((d) => d.status === st).length;
+  const perKg = F.weight_kg ? (v: number | null) => (v == null ? "" : `${(v / F.weight_kg!).toFixed(1)} g/kg`) : () => "";
+
+  const cal = Array.from({ length: 28 }, (_, i) => addDays(mondayOf(focus), i - 21))
+    .map((d) => {
+      const r = dayOf(d);
+      const has = r && (r.prot ?? 0) + (r.hc ?? 0) > 0;
+      return `<span class="fc ${d === focus ? "on" : ""} ${d > today ? "fut" : ""} ${has ? "" : "no"}" style="background:${has ? ST_C[r!.status ?? ""] ?? "#333" : "#1a1a1a"}" title="${d}${r?.type ? " · " + r.type : ""}${has ? ` · ${Math.round(r!.prot ?? 0)} g prot · ${Math.round(r!.hc ?? 0)} g HC` : " · sense registre"}${r?.status ? " · " + r.status : ""}">${Number(d.slice(8))}</span>`;
+    })
+    .join("");
+
+  return `<p class="eb">Alimentació · ${focus === today ? "avui" : "últim dia registrat"}</p>
+  <h1 class="h1">${new Date(focus + "T12:00").toLocaleDateString("ca", { weekday: "long", day: "numeric", month: "long" })}
+   ${dayRow?.type ? `<span class="ph" style="background:${TYPE_C[dayRow.type] ?? "#555"};color:#fff">Dia ${esc(dayRow.type.toLowerCase())}</span>` : ""}
+   ${dayRow?.status ? `<span class="ph" style="background:${ST_C[dayRow.status] ?? "#555"}">${esc(dayRow.status)}</span>` : ""}</h1>
+  <div class="fhero">
+    ${macroRing("Proteïna", prot, tgt?.prot ?? null, "#E8FF00")}
+    ${macroRing("Hidrats", hc, tgt?.hc ?? null, "#4a90d9")}
+    <div class="fside">
+      <p class="ml">Entrenament del dia</p>
+      ${acts.length ? acts.map((a) => `<p class="fa"><i class="kd" style="--k:${KIND[kindOf(a)]}"></i>${esc(a.name ?? a.sport_name)}<small>${a.distance_m ? (a.distance_m / 1000).toFixed(1) + " km · " : ""}${a.elev_gain_m ? "+" + a.elev_gain_m + " m · " : ""}${formatDuration(a.duration_s)}</small></p>`).join("") : `<p class="ms">Cap activitat al COROS.</p>`}
+      ${tgt ? `<p class="ml" style="margin-top:12px">Objectiu (${esc(dayRow!.type!)})</p><p class="ms">${Math.round(tgt.prot)} g proteïna · ${Math.round(tgt.hc)} g hidrats${F.weight_kg ? ` · ${F.weight_kg} kg` : ""}</p>` : `<p class="ms" style="margin-top:12px">Tria el tipus de dia al full (pestanya Diari) per veure l'objectiu.</p>`}
+    </div>
+  </div>
+  ${section("Què has menjat", byMeal.length ? `<ul class="meals">${mealCards}</ul><p class="note">Xifres: proteïna / hidrats en grams.</p>` : empty("Cap àpat registrat aquest dia."), `${meals.length} registres`)}
+  ${section(
+    "Últimes 2 setmanes",
+    `<div class="grid">${metric("Proteïna mitjana · 7 d", avg("prot", last7) != null ? Math.round(avg("prot", last7)!) : null, "g", perKg(avg("prot", last7)))}${metric("Hidrats mitjans · 7 d", avg("hc", last7) != null ? Math.round(avg("hc", last7)!) : null, "g", perKg(avg("hc", last7)))}${metric("Dies registrats", logged.length, "", `des del ${logged[0] ? dm(logged[0].day) : "—"}`)}${metric("Dies valorats", rated.length, "", `${count("Verd")} verds · ${count("Taronja")} taronja · ${count("Vermell")} vermells`)}</div>
+    <div class="g2"><div><p class="cap">Proteïna per dia (g) · ratlla: objectiu</p>${foodBars(series("prot"), "g", "#E8FF00")}</div><div><p class="cap">Hidrats per dia (g) · ratlla: objectiu segons el tipus de dia</p>${foodBars(series("hc"), "g", "#4a90d9")}</div></div>
+    <p class="note">Verd: dins de l'objectiu (95-110 %). Groc o blau: a prop. Vermell: lluny. El punt de sota és la valoració del full.</p>`,
+  )}
+  ${section(
+    "D'on ve cada macro",
+    share("prot").length ? `<div class="g2"><div><p class="cap">Proteïna per àpat · 14 dies</p>${zoneBar(share("prot"))}</div><div><p class="cap">Hidrats per àpat · 14 dies</p>${zoneBar(share("hc"))}</div></div>` : empty("Sense dades."),
+  )}
+  ${section("Calendari", `<div class="fcal">${DOW.map((d) => `<b>${d}</b>`).join("")}${cal}</div><ul class="zleg">${Object.entries(ST_C).map(([k, c]) => `<li><b style="background:${c}"></b>${k}</li>`).join("")}<li><b style="background:#1a1a1a"></b>Sense registre</li></ul>`, "4 setmanes")}
+  ${section("Objectius per tipus de dia", `<div class="tw"><table class="pt"><thead><tr><th>Tipus de dia</th><th>Proteïna</th><th>Hidrats</th><th>Quan</th></tr></thead><tbody>${Object.entries(F.targets).map(([k, t]) => `<tr class="${dayRow?.type === k ? "on" : ""}"><td><i class="pdot" style="background:${TYPE_C[k] ?? "#555"}"></i>${esc(k)}</td><td>${Math.round(t.prot)} g</td><td>${Math.round(t.hc)} g</td><td>${esc(t.when ?? "")}</td></tr>`).join("")}</tbody></table></div>`)}
+  <p class="note">Font: full «Registre d'alimentació setmanal» · exportat ${dt(F.exported_at)}. Les dades s'editen al full; aquí només es mostren.</p>`;
+}
+
 function viewData() {
   const syncs = D.syncs
     .map(
@@ -581,6 +701,7 @@ function viewData() {
 const ROUTES: [string, string, () => string][] = [
   ["avui", "Avui", viewToday],
   ["pla", "Pla", viewPlan],
+  ["menjar", "Menjar", viewFood],
   ["salut", "Salut", viewHealth],
   ["activitats", "Activitats", viewActivities],
   ["repte", "Repte", viewChallenge],

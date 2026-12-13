@@ -1,5 +1,6 @@
 import type { ParsedLap, ParsedScheduled } from "../coros/parsers";
 import type { ActivityRow, DailyRow } from "../metrics";
+import type { FoodLog } from "../food";
 import { CHALLENGE, PROFILE } from "../profile";
 import type { Store, SyncLog } from "../store";
 
@@ -22,6 +23,7 @@ export interface ViewData {
   fitness: ({ day: string } & Record<string, number | string | null>)[];
   planned: ParsedScheduled[];
   laps: Record<string, ParsedLap[]>;
+  food: FoodLog | null;
 }
 
 const n = (v: unknown) => (typeof v === "number" ? v : null);
@@ -86,5 +88,6 @@ export function toView(store: Store): ViewData {
       .map(([day, f]) => ({ day, ...f })),
     planned: store.planned,
     laps: Object.fromEntries(lapIds.map((id) => [id, store.laps[id].laps])),
+    food: store.food ?? null,
   };
 }

@@ -12,6 +12,13 @@ on:
     - cron: "0 10 * * *"   # 12:00 estiu
     - cron: "30 15 * * *"  # 17:30 estiu
     - cron: "30 18 * * *"  # 20:30 estiu
+  # Quan arriben dades noves (alimentació) o canvia el codi de la pàgina.
+  push:
+    branches: [main]
+    paths:
+      - "_strive/inbox/**"
+      - "_strive/src/**"
+      - "_strive/scripts/**"
   workflow_dispatch:
     inputs:
       since:
@@ -63,7 +70,7 @@ jobs:
         if: steps.when.outputs.run == 'true'
         env:
           STRIVE_PASSWORD: ${{ secrets.STRIVE_PASSWORD }}
-          STRIVE_TRIGGER: ${{ github.event_name == 'schedule' && 'diari' || 'manual' }}
+          STRIVE_TRIGGER: ${{ github.event_name == 'schedule' && 'automàtica' || github.event_name == 'push' && 'dades noves' || 'manual' }}
           STRIVE_SINCE: ${{ inputs.since }}
         run: npm run sync
       - name: Desa
@@ -72,7 +79,7 @@ jobs:
           cd ..
           git config user.name "the-strive-bot"
           git config user.email "the-strive-bot@users.noreply.github.com"
-          git add _strive/store.enc jordicrisol/index.html 2>/dev/null || true
+          for f in _strive/store.enc _strive/inbox.pub.json jordicrisol/index.html; do [ -e "$f" ] && git add "$f"; done
           git diff --cached --quiet && exit 0
           git commit -m "strive: sincronització $(date -u +%F)"
           git pull --rebase --autostash origin main

@@ -7,6 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { CorosTokenSet } from "./coros/client";
 import type { DailyPatch, ParsedActivity, ParsedActivityDetail, ParsedLap, ParsedScheduled } from "./coros/parsers";
 import { open, seal, type Sealed } from "./crypto";
+import type { FoodLog } from "./food";
 
 export type StoredActivity = ParsedActivity &
   Partial<ParsedActivityDetail> & {
@@ -33,6 +34,8 @@ export interface Store {
   fitness: Record<string, Record<string, number | string | null>>; // key: day
   planned: ParsedScheduled[];
   syncs: SyncLog[];
+  inbox: { kid: string; private_jwk: JsonWebKey } | null;
+  food: FoodLog | null;
 }
 
 export const STORE_PATH = new URL("../store.enc", import.meta.url).pathname;
@@ -47,6 +50,8 @@ export function emptyStore(): Store {
     fitness: {},
     planned: [],
     syncs: [],
+    inbox: null,
+    food: null,
   };
 }
 
