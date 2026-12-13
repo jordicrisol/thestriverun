@@ -6,6 +6,7 @@ export interface FoodMeal {
   qty: string | null;
   prot: number | null;
   hc: number | null;
+  kcal: number | null;
   time: string | null;
   training: string | null;
   notes: string | null;
@@ -15,6 +16,7 @@ export interface FoodDay {
   type: string | null; // Descans | Suau | Moderat | Llarg
   prot: number | null;
   hc: number | null;
+  kcal: number | null;
   status: string | null; // Verd | Taronja | Vermell | En curs
 }
 export interface FoodLog {
@@ -42,7 +44,7 @@ export function normaliseFood(raw: any): FoodLog {
     targets,
     days: (Array.isArray(raw?.days) ? raw.days : [])
       .filter((d: any) => isDay(d?.day))
-      .map((d: any) => ({ day: d.day, type: str(d.type), prot: num(d.prot), hc: num(d.hc), status: str(d.status) })),
+      .map((d: any) => ({ day: d.day, type: str(d.type), prot: num(d.prot), hc: num(d.hc), kcal: num(d.kcal), status: str(d.status) })),
     meals: (Array.isArray(raw?.meals) ? raw.meals : [])
       .filter((m: any) => isDay(m?.day) && str(m?.what))
       .map((m: any) => ({
@@ -52,9 +54,15 @@ export function normaliseFood(raw: any): FoodLog {
         qty: str(m.qty),
         prot: num(m.prot),
         hc: num(m.hc),
+        kcal: num(m.kcal),
         time: str(m.time),
         training: str(m.training),
         notes: str(m.notes),
       })),
   };
+}
+
+/** Resting energy (Mifflin-St Jeor), kcal/day. An estimate, not a measurement. */
+export function bmrMifflin(weightKg: number, heightCm: number, age: number, sex: "M" | "F") {
+  return Math.round(10 * weightKg + 6.25 * heightCm - 5 * age + (sex === "M" ? 5 : -161));
 }

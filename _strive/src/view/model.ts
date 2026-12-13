@@ -78,6 +78,7 @@ export function toView(store: Store): ViewData {
         sleep_start: d.sleep_start ?? null,
         stress_avg: d.stress_avg ?? null,
         steps: d.steps ?? null,
+        active_kcal: d.active_kcal ?? null,
         load_short: d.load_short ?? null,
         load_long: d.load_long ?? null,
         load_ratio: d.load_ratio ?? null,

@@ -13,6 +13,7 @@ import {
   type Insight,
 } from "../metrics";
 import { bars, line } from "./charts";
+import { bmrMifflin } from "../food";
 import { ADJUST_RULES, GYM, GYM_DAYS, PLAN_WEEKS, PRIORITIES, type PlanWeek } from "../plan";
 import { heatmap, ring, rings, spark, stackedWeeks, timeline, zoneBar } from "./visuals";
 import type { ViewActivity, ViewData } from "./model";
@@ -232,14 +233,19 @@ function weekState() {
   }).filter((x): x is { p: number; h: number; cur: boolean } => !!x && !x.cur);
   const pAvg = pcts.length ? pcts.reduce((s, x) => s + x.p, 0) / pcts.length : null;
   const hAvg = pcts.length ? pcts.reduce((s, x) => s + x.h, 0) / pcts.length : null;
+  const eAvg = energyAvg();
   const nutTone: Tone = !fdays.length ? "none" : pAvg == null ? "ok" : pAvg >= 0.95 && hAvg! >= 0.85 && hAvg! <= 1.15 ? "good" : pAvg < 0.85 || hAvg! < 0.75 ? "bad" : "warn";
   const nutrition: StateCard = {
     key: "food", title: "Alimentació", tone: nutTone, href: "#menjar",
     score: pAvg != null ? Math.round(clamp(((pAvg + Math.min(hAvg!, 2 - hAvg!)) / 2) * 100)) : null,
     label: !fdays.length ? "Sense registre" : pAvg == null ? "Primer dia" : nutTone === "good" ? "Bona" : nutTone === "bad" ? "Insuficient" : "Millorable",
     summary: !fdays.length ? "Apunta els àpats al full per creuar-los amb l'entrenament." : pAvg == null ? "Només hi ha el dia d'avui, encara en curs." : hAvg! < 0.85 ? "Falten hidrats per a la càrrega que fas." : pAvg < 0.95 ? "Falta proteïna per recuperar bé." : "Proteïna i hidrats ajustats a la càrrega.",
-    facts: [`${fdays.length} dies registrats`, pAvg != null ? `Proteïna ${Math.round(pAvg * 100)} % · hidrats ${Math.round(hAvg! * 100)} % de l'objectiu` : ""].filter(Boolean),
+    facts: [`${fdays.length} dies registrats`, pAvg != null ? `Proteïna ${Math.round(pAvg * 100)} % · hidrats ${Math.round(hAvg! * 100)} % de l'objectiu` : "", eAvg ? `Balanç mitjà ${signed(eAvg.bal)} kcal/dia (${eAvg.n} d)` : ""].filter(Boolean),
   };
+  if (eAvg && eAvg.bal < -500) {
+    nutrition.tone = nutrition.tone === "bad" ? "bad" : "warn";
+    nutrition.summary = `Dèficit mitjà de ${Math.abs(Math.round(eAvg.bal))} kcal/dia: massa per a una fase de càrrega.`;
+  }
 
   // Global reading
   let verdict = "";
@@ -320,6 +326,11 @@ function todayRecs(st: ReturnType<typeof weekState>) {
     const p = fd?.prot ?? 0, h = fd?.hc ?? 0;
     recs.push({ icon: "🍽", tone: p >= tgt.prot * 0.95 ? "good" : "ok", title: `Menjar: dia ${suggested.toLowerCase()}`, href: "#menjar", text: `${fd ? `Portes ${Math.round(p)} g de proteïna i ${Math.round(h)} g d'hidrats. ` : ""}Objectiu: ${Math.round(tgt.prot)} g de proteïna i ${Math.round(tgt.hc)} g d'hidrats${fd ? ` (falten ${Math.max(0, Math.round(tgt.prot - p))} g i ${Math.max(0, Math.round(tgt.hc - h))} g)` : ""}.${fd?.type ? "" : " Marca el tipus de dia al full."}` });
   }
+  // 4b. Energy balance
+  const eAvg = energyAvg();
+  const eT = energyOf(today);
+  if (eAvg && eAvg.bal < -500) recs.push({ icon: "⚡", tone: "warn", title: "Menges menys del que gastes", href: "#menjar", text: `Balanç mitjà de ${signed(eAvg.bal)} kcal/dia els últims ${eAvg.n} dies. En fase de càrrega, afegeix uns ${Math.round(Math.min(600, -eAvg.bal - 200) / 50) * 50} kcal al dia, sobretot d'hidrats al voltant dels entrenaments.` });
+  else if (eT.balance != null && eT.active != null && eT.active > 600 && eT.balance < -900) recs.push({ icon: "⚡", tone: "ok", title: "Avui has gastat molt", href: "#menjar", text: `De moment el balanç és de ${signed(eT.balance)} kcal (${kc(eT.active)} kcal d'activitat). Que el sopar sigui complet: hidrats, proteïna i greix bo.` });
   // 5. Sleep
   if (st.sl7 != null && st.sl7 < 420) recs.push({ icon: "🌙", tone: "warn", title: "Dorm més aquesta nit", text: `Aquesta setmana dorms ${hm(st.sl7)} de mitjana. Intenta ser al llit abans de les 23:30: és la millor eina de recuperació que tens.` });
   // 6. Intensity
@@ -351,7 +362,7 @@ function viewToday() {
   const bar = (label: string, v: number, t: number | null, col: string) =>
     `<div class="fbar"><div class="rl"><span>${label}</span><span class="num"><b>${Math.round(v)}</b>${t ? ` / ${Math.round(t)} g` : " g"}</span></div><div class="pb"><i style="width:${t ? Math.min(100, (v / t) * 100) : 0}%;background:${col}"></i></div></div>`;
   const foodBox = F
-    ? `<a class="tbox" href="#menjar"><p class="tbt">🍽 Alimentació ${fd?.type ? `<span class="tag">Dia ${esc(fd.type.toLowerCase())}</span>` : ""}</p>${fd || fMeals.length ? bar("Proteïna", fd?.prot ?? fMeals.reduce((s, m) => s + (m.prot ?? 0), 0), ft?.prot ?? null, "#E8FF00") + bar("Hidrats", fd?.hc ?? fMeals.reduce((s, m) => s + (m.hc ?? 0), 0), ft?.hc ?? null, "#4a90d9") + `<p class="ms">${fMeals.length} registres · ${[...new Set(fMeals.map((m) => m.meal))].join(", ")}</p>` : `<p class="ms">Encara no hi ha res apuntat avui.</p>`}</a>`
+    ? `<a class="tbox" href="#menjar"><p class="tbt">🍽 Alimentació ${fd?.type ? `<span class="tag">Dia ${esc(fd.type.toLowerCase())}</span>` : ""}</p>${fd || fMeals.length ? bar("Proteïna", fd?.prot ?? fMeals.reduce((s, m) => s + (m.prot ?? 0), 0), ft?.prot ?? null, "#E8FF00") + bar("Hidrats", fd?.hc ?? fMeals.reduce((s, m) => s + (m.hc ?? 0), 0), ft?.hc ?? null, "#4a90d9") + (() => { const e = energyOf(today); return `<div class="kbal" style="--t:${TONE_C[balTone(e.balance, true)]}"><div><span>Ingerides</span><b class="num">${kc(e.intake)}</b></div><div><span>Basal + activitat</span><b class="num">${kc(e.out)}</b></div><div><span>Balanç</span><b class="num">${signed(e.balance)}</b></div></div>`; })() + `<p class="ms">${fMeals.length} registres · ${[...new Set(fMeals.map((m) => m.meal))].join(", ")} · kcal, balanç provisional</p>` : `<p class="ms">Encara no hi ha res apuntat avui.</p>`}</a>`
     : `<div class="tbox"><p class="tbt">🍽 Alimentació</p><p class="ms">Sense dades del full encara.</p></div>`;
 
   const last4 = acts.slice(0, 4)
@@ -783,8 +794,8 @@ function viewFood() {
   const mealCards = byMeal
     .map((g) => {
       const p = g.items.reduce((s, m) => s + (m.prot ?? 0), 0), h = g.items.reduce((s, m) => s + (m.hc ?? 0), 0);
-      return `<li style="--m:${MEAL_C[g.k] ?? "#555"}"><div class="mh"><b>${esc(g.k)}</b><span class="num">${Math.round(p)} g prot · ${Math.round(h)} g HC</span></div>
-      <ul>${g.items.map((m) => `<li><span>${esc(m.what)}${m.qty ? `<small>${esc(m.qty)}</small>` : ""}${m.notes ? `<small class="nt">${esc(m.notes)}</small>` : ""}</span><span class="num mm">${m.prot != null ? Math.round(m.prot) : "—"} / ${m.hc != null ? Math.round(m.hc) : "—"}</span></li>`).join("")}</ul></li>`;
+      return `<li style="--m:${MEAL_C[g.k] ?? "#555"}"><div class="mh"><b>${esc(g.k)}</b><span class="num">${Math.round(p)} g prot · ${Math.round(h)} g HC${g.items.some((m) => m.kcal != null) ? ` · ${Math.round(g.items.reduce((s2, m) => s2 + (m.kcal ?? 0), 0))} kcal` : ""}</span></div>
+      <ul>${g.items.map((m) => `<li><span>${esc(m.what)}${m.qty ? `<small>${esc(m.qty)}</small>` : ""}${m.notes ? `<small class="nt">${esc(m.notes)}</small>` : ""}</span><span class="num mm">${m.prot != null ? Math.round(m.prot) : "—"} / ${m.hc != null ? Math.round(m.hc) : "—"}${m.kcal != null ? `<small>${Math.round(m.kcal)} kcal</small>` : ""}</span></li>`).join("")}</ul></li>`;
     })
     .join("");
 
@@ -831,7 +842,8 @@ function viewFood() {
       ${tgt ? `<p class="ml" style="margin-top:12px">Objectiu (${esc(dayRow!.type!)})</p><p class="ms">${Math.round(tgt.prot)} g proteïna · ${Math.round(tgt.hc)} g hidrats${F.weight_kg ? ` · ${F.weight_kg} kg` : ""}</p>` : `<p class="ms" style="margin-top:12px">Tria el tipus de dia al full (pestanya Diari) per veure l'objectiu.</p>`}
     </div>
   </div>
-  ${section("Què has menjat", byMeal.length ? `<ul class="meals">${mealCards}</ul><p class="note">Xifres: proteïna / hidrats en grams.</p>` : empty("Cap àpat registrat aquest dia."), `${meals.length} registres`)}
+  ${energySection(focus)}
+  ${section("Què has menjat", byMeal.length ? `<ul class="meals">${mealCards}</ul><p class="note">Xifres: proteïna / hidrats en grams, i kcal.</p>` : empty("Cap àpat registrat aquest dia."), `${meals.length} registres`)}
   ${section(
     "Últimes 2 setmanes",
     `<div class="grid">${metric("Proteïna mitjana · 7 d", avg("prot", last7) != null ? Math.round(avg("prot", last7)!) : null, "g", perKg(avg("prot", last7)))}${metric("Hidrats mitjans · 7 d", avg("hc", last7) != null ? Math.round(avg("hc", last7)!) : null, "g", perKg(avg("hc", last7)))}${metric("Dies registrats", logged.length, "", `des del ${logged[0] ? dm(logged[0].day) : "—"}`)}${metric("Dies valorats", rated.length, "", `${count("Verd")} verds · ${count("Taronja")} taronja · ${count("Vermell")} vermells`)}</div>
@@ -845,6 +857,77 @@ function viewFood() {
   ${section("Calendari", `<div class="fcal">${DOW.map((d) => `<b>${d}</b>`).join("")}${cal}</div><ul class="zleg">${Object.entries(ST_C).map(([k, c]) => `<li><b style="background:${c}"></b>${k}</li>`).join("")}<li><b style="background:#1a1a1a"></b>Sense registre</li></ul>`, "4 setmanes")}
   ${section("Objectius per tipus de dia", `<div class="tw"><table class="pt"><thead><tr><th>Tipus de dia</th><th>Proteïna</th><th>Hidrats</th><th>Quan</th></tr></thead><tbody>${Object.entries(F.targets).map(([k, t]) => `<tr class="${dayRow?.type === k ? "on" : ""}"><td><i class="pdot" style="background:${TYPE_C[k] ?? "#555"}"></i>${esc(k)}</td><td>${Math.round(t.prot)} g</td><td>${Math.round(t.hc)} g</td><td>${esc(t.when ?? "")}</td></tr>`).join("")}</tbody></table></div>`)}
   <p class="note">Font: full «Registre d'alimentació setmanal» · exportat ${dt(F.exported_at)}. Les dades s'editen al full; aquí només es mostren.</p>`;
+}
+
+// ── Balanç energètic ──────────────────────────────────────────────────────
+
+function ageOn(day: string) {
+  const [y, m, d] = P.birthDate.split("-").map(Number);
+  const [Y, M, Dd] = day.split("-").map(Number);
+  return Y - y - (M < m || (M === m && Dd < d) ? 1 : 0);
+}
+interface Energy { day: string; intake: number | null; bmr: number; active: number | null; out: number | null; balance: number | null; partial: boolean }
+function energyOf(day: string): Energy {
+  const F = D.food;
+  const fd = F?.days.find((d) => d.day === day);
+  const meals = F?.meals.filter((m) => m.day === day && m.kcal != null) ?? [];
+  const intake = fd?.kcal ?? (meals.length ? meals.reduce((s, m) => s + (m.kcal ?? 0), 0) : null);
+  const bmr = bmrMifflin(F?.weight_kg ?? P.refWeightKg, P.heightCm, ageOn(day), P.sex);
+  const active = D.daily.find((d) => d.day === day)?.active_kcal ?? null;
+  const out = active != null ? bmr + active : null;
+  return { day, intake, bmr, active, out, balance: intake != null && out != null ? intake - out : null, partial: day >= today };
+}
+const kc = (v: number | null) => (v == null ? "—" : Math.round(v).toLocaleString("ca"));
+const signed = (v: number | null) => (v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(Math.round(v)).toLocaleString("ca"));
+const balTone = (b: number | null, partial = false): Tone => (b == null ? "none" : partial ? "ok" : b < -750 ? "bad" : b < -400 ? "warn" : b > 400 ? "warn" : "good");
+
+function energyWaterfall(e: Energy) {
+  const max = Math.max(e.intake ?? 0, e.out ?? e.bmr, 1);
+  const w = (v: number) => `${Math.max(0.5, (v / max) * 100)}%`;
+  return `<div class="wf">
+    <div class="wr"><span>Ingerides</span><div class="wt"><i style="width:${w(e.intake ?? 0)};background:#7bd88f"></i></div><b class="num">${kc(e.intake)}</b></div>
+    <div class="wr"><span>Basal <small>(estimat)</small></span><div class="wt"><i style="width:${w(e.bmr)};background:#555"></i></div><b class="num">−${kc(e.bmr)}</b></div>
+    <div class="wr"><span>Activitat <small>(COROS)</small></span><div class="wt"><i style="margin-left:${w(e.bmr)};width:${w(e.active ?? 0)};background:#ff7a45"></i></div><b class="num">−${kc(e.active)}</b></div>
+    <div class="wr tot" style="--t:${TONE_C[balTone(e.balance, e.partial)]}"><span>Balanç${e.partial ? " <small>(provisional)</small>" : ""}</span><div></div><b class="num">${signed(e.balance)} kcal</b></div>
+  </div>`;
+}
+
+function energyChart(days: Energy[]) {
+  const W = 640, H = 210, top = 16, bottom = 24, left = 40;
+  const max = Math.max(1000, ...days.map((e) => Math.max(e.intake ?? 0, e.out ?? 0)));
+  const nice = Math.ceil(max / 500) * 500;
+  const bw = (W - left) / days.length;
+  const y = (v: number) => top + (H - top - bottom) * (1 - v / nice);
+  let out = [0, nice / 2, nice].map((g) => `<line x1="${left}" x2="${W}" y1="${y(g)}" y2="${y(g)}" class="grid"/><text x="${left - 6}" y="${y(g) + 4}" class="ax" text-anchor="end">${g}</text>`).join("");
+  days.forEach((e, i) => {
+    const x = left + i * bw + bw * 0.1, w = bw * 0.38;
+    if (e.intake != null) out += `<rect x="${x}" y="${y(e.intake)}" width="${w}" height="${y(0) - y(e.intake)}" rx="2" fill="#7bd88f"><title>${dm(e.day)} · ingerides ${kc(e.intake)} kcal</title></rect>`;
+    out += `<rect x="${x + w + 1}" y="${y(e.bmr)}" width="${w}" height="${y(0) - y(e.bmr)}" fill="#444"><title>Basal ${kc(e.bmr)}</title></rect>`;
+    if (e.active != null) out += `<rect x="${x + w + 1}" y="${y(e.bmr + e.active)}" width="${w}" height="${y(e.bmr) - y(e.bmr + e.active)}" fill="#ff7a45"><title>${dm(e.day)} · activitat ${kc(e.active)} kcal</title></rect>`;
+    if (e.balance != null) out += `<text x="${x + w}" y="${y(Math.max(e.intake ?? 0, e.out ?? 0)) - 4}" class="ax" text-anchor="middle" style="fill:${TONE_C[balTone(e.balance, e.partial)]};font-weight:700">${signed(e.balance)}</text>`;
+    if (i % Math.ceil(days.length / 10) === 0 || i === days.length - 1) out += `<text x="${x + w}" y="${H - 6}" class="ax" text-anchor="middle">${dm(e.day)}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart">${out}</svg><ul class="zleg"><li><b style="background:#7bd88f"></b>Ingerides</li><li><b style="background:#444"></b>Basal (estimat)</li><li><b style="background:#ff7a45"></b>Activitat (COROS)</li><li>Número: balanç del dia</li></ul>`;
+}
+
+function energyAvg(days = 7) {
+  const rows = Array.from({ length: days }, (_, i) => energyOf(addDays(today, -1 - i))).filter((e) => e.balance != null);
+  return rows.length ? { n: rows.length, bal: rows.reduce((s, e) => s + e.balance!, 0) / rows.length, intake: rows.reduce((s, e) => s + e.intake!, 0) / rows.length, out: rows.reduce((s, e) => s + e.out!, 0) / rows.length } : null;
+}
+
+function energySection(focus: string) {
+  const e = energyOf(focus);
+  const span = Array.from({ length: 14 }, (_, i) => energyOf(addDays(focus, i - 13)));
+  const avg = energyAvg();
+  return section(
+    "Balanç energètic",
+    `<div class="g2"><div>${energyWaterfall(e)}
+      <p class="note">Balanç = kcal ingerides − metabolisme basal − kcal d'activitat del rellotge (entrenaments i moviment del dia). ${e.partial ? "Avui és provisional: falten àpats i el COROS encara suma moviment." : ""}</p></div>
+      <div class="grid g2x">${metric("Balanç mitjà · 7 d", avg ? signed(avg.bal) : null, "kcal/dia", avg ? `${avg.n} dies complets amb dades` : "Calen dies complets amb kcal", balTone(avg?.bal ?? null) === "good" ? "good" : balTone(avg?.bal ?? null) === "none" ? "" : "warn")}${metric("Ingesta mitjana · 7 d", avg ? kc(avg.intake) : null, "kcal")}${metric("Despesa mitjana · 7 d", avg ? kc(avg.out) : null, "kcal", "basal + activitat")}${metric("Basal estimat", kc(e.bmr), "kcal", `Mifflin-St Jeor · ${D.food?.weight_kg ?? P.refWeightKg} kg, ${P.heightCm} cm, ${ageOn(focus)} anys`)}</div></div>
+    <p class="cap" style="margin-top:16px">Ingesta vs despesa · 14 dies</p>${energyChart(span)}
+    <p class="note">En fases de càrrega convé estar a prop de 0 (entre −400 i +400 kcal). Dèficits de més de 500 kcal/dia de manera continuada frenen la recuperació i augmenten el risc de lesió.</p>`,
+    "Estimació",
+  );
 }
 
 function viewData() {

@@ -7,6 +7,7 @@ export const PROFILE = {
   name: "Jordi Crisol",
   birthDate: "1986-06-06",
   heightCm: 169,
+  sex: "M" as "M" | "F",
   refWeightKg: 60,
   hrMax: 182,
   easyCeiling: 145,

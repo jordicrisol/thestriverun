@@ -36,6 +36,7 @@ export interface DailyRow {
   sleep_start: string | null;
   stress_avg: number | null;
   steps: number | null;
+  active_kcal?: number | null;
   load_short: number | null;
   load_long: number | null;
   load_ratio: number | null;
