@@ -23,7 +23,7 @@ If you change `STRIVE_PASSWORD`, delete `_strive/store.enc` and repeat step 2.
 
 ## Day to day
 
-- Automatic sync: every day at 7:35, 12:00, 17:30 and 20:30 (Barcelona time, winter and summer). GitHub can start scheduled runs a few minutes late.
+- Automatic sync: the food export task (8:30, 12:30, 14:30, 17:30 and 21:00, Barcelona time) pushes data and triggers a full sync; GitHub also runs a backup sync at 23:00.
 - Force it now: Actions → «Strive · Sincronitzar» → Run workflow (optionally with a date to re-read from).
 - Profile and challenge (phases, Montsec date, readiness criteria): `src/profile.ts`.
 
