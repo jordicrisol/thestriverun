@@ -19,7 +19,7 @@ export const CHALLENGE = {
   label: "Challenge 01",
   name: "Salomon Ultra Pirineu 100K",
   date: "2027-10-02",
-  confirmed: false,
+  confirmed: true, // data confirmada amb la inscripció
   registered: "2026-12-15" as string | null, // inscripció feta
   distanceKm: 100,
   elevationGainM: 6600,
