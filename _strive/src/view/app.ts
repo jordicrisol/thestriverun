@@ -377,7 +377,7 @@ function viewToday() {
   return `
   <div class="topline">
     <div><p class="eb">${esc(C.label)}${phase ? ` · Fase ${C.phases.indexOf(phase) + 1}` : ""}${pw ? ` · Setmana ${pw.n} de 17` : ""}</p><h1 class="h1" style="margin:4px 0 0">${new Date(today + "T12:00").toLocaleDateString("ca", { weekday: "long", day: "numeric", month: "long" }).replace(/^./, (c) => c.toUpperCase())}</h1></div>
-    <div class="cds"><a href="#repte"><b class="num">${daysUntil(C.date, today)}</b><span>dies · Ultra Pirineu</span></a><a href="#repte"><b class="num">${daysUntil(montsec.date, today)}</b><span>dies · Montsec</span></a></div>
+    <div class="cds"><a href="#repte"><b class="num">${daysUntil(C.date, today)}</b><span>dies · Ultra Pirineu${C.registered ? " ✓" : ""}</span></a><a href="#repte"><b class="num">${daysUntil(montsec.date, today)}</b><span>dies · Montsec</span></a></div>
   </div>
 
   <section class="state" style="--t:${TONE_C[st.overall]}">
@@ -570,7 +570,7 @@ function viewChallenge() {
         `<div class="rc">${ring(r.v / r.target, 92, 9, r.color, `<text x="46" y="51" text-anchor="middle" class="rv sm">${Math.round(Math.min(1, r.v / r.target) * 100)}%</text>`)}<div><p class="ml">${esc(r.dim)}</p><p class="rit">${esc(r.label)}</p><p class="num big2">${r.v.toFixed(r.unit === "m" ? 0 : 1)} <small>/ ${r.target} ${r.unit}</small></p></div></div>`,
     )
     .join("");
-  return `<p class="eb">${esc(C.label)}</p><h1 class="h1">${esc(C.name)}</h1>
+  return `<p class="eb">${esc(C.label)}</p><h1 class="h1">${esc(C.name)}${C.registered ? ` <span class="ph" style="background:#7bd88f">Inscrit ✓</span>` : ""}</h1>
   <div class="grid">${metric("Compte enrere", daysUntil(C.date, today), "dies", C.date.split("-").reverse().join("/") + (C.confirmed ? "" : " · per confirmar"), C.confirmed ? "" : "warn")}${metric("Distància", C.distanceKm, "km", `${C.elevationGainM.toLocaleString("ca")} m D+`)}${metric(
     "Fase actual",
     phase ? C.phases.indexOf(phase) + 1 : "—",

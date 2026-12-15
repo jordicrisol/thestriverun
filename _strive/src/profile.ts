@@ -20,6 +20,7 @@ export const CHALLENGE = {
   name: "Salomon Ultra Pirineu 100K",
   date: "2027-10-02",
   confirmed: false,
+  registered: "2026-12-15" as string | null, // inscripció feta
   distanceKm: 100,
   elevationGainM: 6600,
   location: "Bagà · Parc Natural del Cadí-Moixeró",
