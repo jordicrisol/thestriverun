@@ -745,7 +745,7 @@ const MEAL_C: Record<string, string> = {
 const ST_C: Record<string, string> = { Verd: "#7bd88f", Taronja: "#f5a623", Vermell: "#ff6b5b", "En curs": "#E8FF00" };
 const TYPE_C: Record<string, string> = { Descans: "#555", Suau: "#2ec4b6", Moderat: "#4a90d9", Llarg: "#a78bfa" };
 
-function foodBars(days: { day: string; v: number | null; t: number | null; st: string | null }[], unit: string, color: string) {
+function foodBars(days: { day: string; v: number | null; t: number | null; st: string | null }[], unit: string, color: string, overOk = false) {
   const W = 640, H = 190, top = 14, bottom = 24, left = 34;
   const max = Math.max(1, ...days.map((d) => Math.max(d.v ?? 0, d.t ?? 0))) * 1.1;
   const nice = Math.ceil(max / 50) * 50;
@@ -756,7 +756,7 @@ function foodBars(days: { day: string; v: number | null; t: number | null; st: s
     const x = left + i * bw + bw * 0.15, w = bw * 0.7;
     if (d.v != null) {
       const ok = d.t ? d.v / d.t : null;
-      const fill = ok == null || d.st === "En curs" ? color : ok >= 0.95 && ok <= 1.1 ? "#7bd88f" : ok >= 0.85 && ok <= 1.2 ? color : "#ff6b5b";
+      const fill = ok == null || d.st === "En curs" ? color : overOk && ok >= 0.95 ? "#7bd88f" : ok >= 0.95 && ok <= 1.1 ? "#7bd88f" : ok >= 0.85 && ok <= 1.2 ? color : "#ff6b5b";
       out += `<rect x="${x}" y="${y(d.v)}" width="${w}" height="${y(0) - y(d.v)}" rx="3" fill="${fill}"><title>${dm(d.day)}: ${Math.round(d.v)} ${unit}${d.t ? ` de ${Math.round(d.t)} (${Math.round((d.v / d.t) * 100)} %)` : ""}</title></rect>`;
     }
     if (d.t != null) out += `<line x1="${x - 3}" x2="${x + w + 3}" y1="${y(d.t)}" y2="${y(d.t)}" stroke="#f0f0f0" stroke-width="2" stroke-dasharray="3 2"/>`;
@@ -768,18 +768,22 @@ function foodBars(days: { day: string; v: number | null; t: number | null; st: s
 
 function macroRing(label: string, v: number, t: number | null, color: string) {
   const pct = t ? v / t : 0;
-  const c = !t ? color : pct >= 0.95 && pct <= 1.1 ? "#7bd88f" : pct > 1.2 ? "#ff6b5b" : color;
+  const isProt = label.startsWith("Prot");
+  const c = !t ? color : isProt ? (pct >= 0.95 ? "#7bd88f" : color) : pct >= 0.9 && pct <= 1.1 ? "#7bd88f" : pct > 1.2 ? "#f5a623" : color;
   const falta = t != null ? Math.round(t - v) : null;
   return `<div class="mring">${ring(Math.min(1, pct), 150, 14, c, `<text x="75" y="72" text-anchor="middle" class="rv">${Math.round(v)}<tspan class="rl2" dx="2">g</tspan></text><text x="75" y="94" text-anchor="middle" class="rl2">${t ? `de ${Math.round(t)} g` : ""}</text>`)}
     <p class="mrl">${esc(label)}</p><p class="ms ${falta != null && falta < 0 ? "warn" : ""}">${falta == null ? "" : falta > 0 ? `Falten ${falta} g` : falta === 0 ? "Objectiu fet" : `${-falta} g per sobre`}</p></div>`;
 }
 
-function viewFood() {
+function viewFood(pick?: string) {
   const F = D.food;
   if (!F || (!F.meals.length && !F.days.length))
     return `<p class="eb">Alimentació</p><h1 class="h1">Alimentació</h1>${empty("Encara no han arribat dades del full «Registre d'alimentació setmanal». Arribaran amb la propera exportació automàtica.")}`;
   const lastDay = [...F.days].filter((d) => (d.prot ?? 0) + (d.hc ?? 0) > 0).map((d) => d.day).sort().pop() ?? F.meals.map((m) => m.day).sort().pop()!;
-  const focus = F.days.some((d) => d.day === today && (d.prot ?? 0) + (d.hc ?? 0) > 0) || F.meals.some((m) => m.day === today) ? today : lastDay;
+  const logDays = [...new Set([...F.days.filter((d) => (d.prot ?? 0) + (d.hc ?? 0) + (d.kcal ?? 0) > 0).map((d) => d.day), ...F.meals.map((m) => m.day)])].sort();
+  const focus = pick && /^\d{4}-\d{2}-\d{2}$/.test(pick) ? pick : F.days.some((d) => d.day === today && (d.prot ?? 0) + (d.hc ?? 0) > 0) || F.meals.some((m) => m.day === today) ? today : lastDay;
+  const prevDay = [...logDays].reverse().find((d) => d < focus);
+  const nextDay = logDays.find((d) => d > focus);
   const dayRow = F.days.find((d) => d.day === focus);
   const meals = F.meals.filter((m) => m.day === focus);
   const prot = dayRow?.prot ?? meals.reduce((s, m) => s + (m.prot ?? 0), 0);
@@ -822,20 +826,21 @@ function viewFood() {
     .map((d) => {
       const r = dayOf(d);
       const has = r && (r.prot ?? 0) + (r.hc ?? 0) > 0;
-      return `<span class="fc ${d === focus ? "on" : ""} ${d > today ? "fut" : ""} ${has ? "" : "no"}" style="background:${has ? ST_C[r!.status ?? ""] ?? "#333" : "#1a1a1a"}" title="${d}${r?.type ? " · " + r.type : ""}${has ? ` · ${Math.round(r!.prot ?? 0)} g prot · ${Math.round(r!.hc ?? 0)} g HC` : " · sense registre"}${r?.status ? " · " + r.status : ""}">${Number(d.slice(8))}</span>`;
+      return `<a href="#menjar/${d}" class="fc ${d === focus ? "on" : ""} ${d > today ? "fut" : ""} ${has ? "" : "no"}" style="background:${has ? ST_C[r!.status ?? ""] ?? "#333" : "#1a1a1a"}" title="${d}${r?.type ? " · " + r.type : ""}${has ? ` · ${Math.round(r!.prot ?? 0)} g prot · ${Math.round(r!.hc ?? 0)} g HC` : " · sense registre"}${r?.status ? " · " + r.status : ""}">${Number(d.slice(8))}</a>`;
     })
     .join("");
 
-  return `<p class="eb">Alimentació · ${focus === today ? "avui" : "últim dia registrat"}</p>
+  return `<div class="dnav"><p class="eb">Alimentació · ${focus === today ? "avui" : "historial"}</p><div>${prevDay ? `<a href="#menjar/${prevDay}">← ${dm(prevDay)}</a>` : "<span>←</span>"}${focus !== today ? `<a href="#menjar/${today}">Avui</a>` : ""}${nextDay ? `<a href="#menjar/${nextDay}">${dm(nextDay)} →</a>` : "<span>→</span>"}</div></div>
   <h1 class="h1">${new Date(focus + "T12:00").toLocaleDateString("ca", { weekday: "long", day: "numeric", month: "long" })}
    ${dayRow?.type ? `<span class="ph" style="background:${TYPE_C[dayRow.type] ?? "#555"};color:#fff">Dia ${esc(dayRow.type.toLowerCase())}</span>` : ""}
    ${dayRow?.status ? `<span class="ph" style="background:${ST_C[dayRow.status] ?? "#555"}">${esc(dayRow.status)}</span>` : ""}</h1>
+  ${balanceHero(focus)}
   <div class="fhero">
     ${macroRing("Proteïna", prot, tgt?.prot ?? null, "#E8FF00")}
     ${macroRing("Hidrats", hc, tgt?.hc ?? null, "#4a90d9")}
     <div class="fside">
       <p class="ml">Entrenament del dia</p>
-      ${acts.length ? acts.map((a) => `<p class="fa"><i class="kd" style="--k:${KIND[kindOf(a)]}"></i>${esc(a.name ?? a.sport_name)}<small>${a.distance_m ? (a.distance_m / 1000).toFixed(1) + " km · " : ""}${a.elev_gain_m ? "+" + a.elev_gain_m + " m · " : ""}${formatDuration(a.duration_s)}</small></p>`).join("") : `<p class="ms">Cap activitat al COROS.</p>`}
+      ${acts.length ? acts.map((a) => `<p class="fa"><i class="kd" style="--k:${KIND[kindOf(a)]}"></i>${esc(/^strength$/i.test(a.name ?? "") ? "Força" : a.name ?? a.sport_name)}<small>${a.distance_m ? (a.distance_m / 1000).toFixed(1) + " km · " : ""}${a.elev_gain_m ? "+" + a.elev_gain_m + " m · " : ""}${formatDuration(a.duration_s)}</small></p>`).join("") : `<p class="ms">Cap activitat al COROS.</p>`}
       ${tgt ? `<p class="ml" style="margin-top:12px">Objectiu (${esc(dayRow!.type!)})</p><p class="ms">${Math.round(tgt.prot)} g proteïna · ${Math.round(tgt.hc)} g hidrats${F.weight_kg ? ` · ${F.weight_kg} kg` : ""}</p>` : `<p class="ms" style="margin-top:12px">Tria el tipus de dia al full (pestanya Diari) per veure l'objectiu.</p>`}
     </div>
   </div>
@@ -844,7 +849,7 @@ function viewFood() {
   ${section(
     "Últimes 2 setmanes",
     `<div class="grid">${metric("Proteïna mitjana · 7 d", avg("prot", last7) != null ? Math.round(avg("prot", last7)!) : null, "g", perKg(avg("prot", last7)))}${metric("Hidrats mitjans · 7 d", avg("hc", last7) != null ? Math.round(avg("hc", last7)!) : null, "g", perKg(avg("hc", last7)))}${metric("Dies registrats", logged.length, "", `des del ${logged[0] ? dm(logged[0].day) : "—"}`)}${metric("Dies valorats", rated.length, "", `${count("Verd")} verds · ${count("Taronja")} taronja · ${count("Vermell")} vermells`)}</div>
-    <div class="g2"><div><p class="cap">Proteïna per dia (g) · ratlla: objectiu</p>${foodBars(series("prot"), "g", "#E8FF00")}</div><div><p class="cap">Hidrats per dia (g) · ratlla: objectiu segons el tipus de dia</p>${foodBars(series("hc"), "g", "#4a90d9")}</div></div>
+    <div class="g2"><div><p class="cap">Proteïna per dia (g) · ratlla: objectiu</p>${foodBars(series("prot"), "g", "#E8FF00", true)}</div><div><p class="cap">Hidrats per dia (g) · ratlla: objectiu segons el tipus de dia</p>${foodBars(series("hc"), "g", "#4a90d9")}</div></div>
     <p class="note">Verd: dins de l'objectiu (95-110 %). Groc o blau: a prop. Vermell: lluny. El punt de sota és la valoració del full.</p>`,
   )}
   ${section(
@@ -852,6 +857,7 @@ function viewFood() {
     share("prot").length ? `<div class="g2"><div><p class="cap">Proteïna per àpat · 14 dies</p>${zoneBar(share("prot"))}</div><div><p class="cap">Hidrats per àpat · 14 dies</p>${zoneBar(share("hc"))}</div></div>` : empty("Sense dades."),
   )}
   ${section("Calendari", `<div class="fcal">${DOW.map((d) => `<b>${d}</b>`).join("")}${cal}</div><ul class="zleg">${Object.entries(ST_C).map(([k, c]) => `<li><b style="background:${c}"></b>${k}</li>`).join("")}<li><b style="background:#1a1a1a"></b>Sense registre</li></ul>`, "4 setmanes")}
+  ${section("Historial d'àpats", historyTable(logDays, focus), "Toca un dia per veure què vas menjar")}
   ${section("Objectius per tipus de dia", `<div class="tw"><table class="pt"><thead><tr><th>Tipus de dia</th><th>Proteïna</th><th>Hidrats</th><th>Quan</th></tr></thead><tbody>${Object.entries(F.targets).map(([k, t]) => `<tr class="${dayRow?.type === k ? "on" : ""}"><td><i class="pdot" style="background:${TYPE_C[k] ?? "#555"}"></i>${esc(k)}</td><td>${Math.round(t.prot)} g</td><td>${Math.round(t.hc)} g</td><td>${esc(t.when ?? "")}</td></tr>`).join("")}</tbody></table></div>`)}
   <p class="note">Font: full «Registre d'alimentació setmanal» · exportat ${dt(F.exported_at)}. Les dades s'editen al full; aquí només es mostren.</p>`;
 }
@@ -914,17 +920,97 @@ function energyAvg(days = 7) {
 
 function energySection(focus: string) {
   const e = energyOf(focus);
+  const firstLog = (D.food?.days.filter((d) => d.kcal != null).map((d) => d.day).sort()[0]) ?? focus;
+  const startD = [addDays(focus, -20), addDays(firstLog, -1), addDays(focus, -6)].sort()[1] > addDays(focus, -6) ? addDays(focus, -6) : [addDays(focus, -20), addDays(firstLog, -1)].sort()[1];
+  const nSpan = Math.round((Date.parse(focus) - Date.parse(startD)) / 86_400_000) + 1;
+  const span30 = Array.from({ length: nSpan }, (_, i) => energyOf(addDays(startD, i)));
   const span = Array.from({ length: 14 }, (_, i) => energyOf(addDays(focus, i - 13)));
   const avg = energyAvg();
+  const done = span30.filter((d) => d.balance != null && !d.partial);
+  const cum = done.reduce((s2, d) => s2 + d.balance!, 0);
   return section(
     "Balanç energètic",
-    `<div class="g2"><div>${energyWaterfall(e)}
-      <p class="note">Balanç = kcal ingerides − metabolisme basal − kcal d'activitat del rellotge (entrenaments i moviment del dia). ${e.partial ? "Avui és provisional: falten àpats i el COROS encara suma moviment." : ""}</p></div>
-      <div class="grid g2x">${metric("Balanç mitjà · 7 d", avg ? signed(avg.bal) : null, "kcal/dia", avg ? `${avg.n} dies complets amb dades` : "Calen dies complets amb kcal", balTone(avg?.bal ?? null) === "good" ? "good" : balTone(avg?.bal ?? null) === "none" ? "" : "warn")}${metric("Ingesta mitjana · 7 d", avg ? kc(avg.intake) : null, "kcal")}${metric("Despesa mitjana · 7 d", avg ? kc(avg.out) : null, "kcal", "basal + activitat")}${metric("Basal estimat", kc(e.bmr), "kcal", `Mifflin-St Jeor · ${D.food?.weight_kg ?? P.refWeightKg} kg, ${P.heightCm} cm, ${ageOn(focus)} anys`)}</div></div>
-    <p class="cap" style="margin-top:16px">Ingesta vs despesa · 14 dies</p>${energyChart(span)}
-    <p class="note">En fases de càrrega convé estar a prop de 0 (entre −400 i +400 kcal). Dèficits de més de 500 kcal/dia de manera continuada frenen la recuperació i augmenten el risc de lesió.</p>`,
+    `<div class="grid">${metric("Balanç mitjà · 7 d", avg ? signed(avg.bal) : null, "kcal/dia", avg ? `${avg.n} dies complets` : "Calen dies complets amb kcal", avg ? (balTone(avg.bal) === "good" ? "good" : "warn") : "")}${metric(`Acumulat · ${nSpan} dies`, done.length ? signed(cum) : null, "kcal", done.length ? `≈ ${(cum / 7700).toFixed(2).replace(".", ",")} kg de massa corporal · ${done.length} dies` : "")}${metric("Ingesta mitjana · 7 d", avg ? kc(avg.intake) : null, "kcal")}${metric("Despesa mitjana · 7 d", avg ? kc(avg.out) : null, "kcal", `basal ${kc(e.bmr)} + activitat`)}</div>
+    <p class="cap" style="margin-top:16px">Balanç diari · ${nSpan} dies (toca una barra per obrir el dia)</p>${balanceChart(span30)}
+    <p class="cap" style="margin-top:18px">Ingesta vs despesa · 14 dies</p>${energyChart(span)}
+    <p class="note">Balanç = kcal ingerides − metabolisme basal (Mifflin-St Jeor, ${D.food?.weight_kg ?? P.refWeightKg} kg, ${P.heightCm} cm, ${ageOn(focus)} anys) − kcal d'activitat del rellotge. En fases de càrrega, l'ideal és entre −400 i +400 kcal; dèficits de més de 500 kcal/dia continuats frenen la recuperació. 7.700 kcal ≈ 1 kg (aproximació).</p>`,
     "Estimació",
   );
+}
+
+function balanceHero(day: string) {
+  const e = energyOf(day);
+  const t = balTone(e.balance, e.partial);
+  const col = TONE_C[t];
+  const lo = -1500, hi = 1000;
+  const pos = (v: number) => ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * 100;
+  const verdict = e.balance == null ? (e.intake == null ? "Sense kcal registrades aquest dia." : "Falten les dades d'activitat del COROS.")
+    : e.partial ? "Provisional: el dia encara no s'ha acabat."
+    : e.balance < -750 ? "Dèficit massa gran per a una fase de càrrega."
+    : e.balance < -400 ? "Dèficit moderat: vigila que no es repeteixi gaires dies."
+    : e.balance > 400 ? "Superàvit: bé en dies de càrrega, no com a norma."
+    : "Balanç equilibrat: zona ideal per entrenar i recuperar.";
+  return `<div class="bhero" style="--t:${col}">
+    <div class="bh1"><p class="ml">Balanç de kcal del dia</p><p class="bnum num">${e.balance == null ? "—" : signed(e.balance)}<small> kcal</small></p><p class="ms">${esc(verdict)}</p></div>
+    <div class="bh2">
+      <div class="gauge"><span class="gz" style="left:${pos(-400)}%;width:${pos(400) - pos(-400)}%"></span><span class="g0" style="left:${pos(0)}%"></span>${e.balance != null ? `<i style="left:${pos(e.balance)}%"></i>` : ""}</div>
+      <div class="gl"><span>−1.500</span><span>dèficit</span><span>0</span><span>superàvit</span><span>+1.000</span></div>
+      <div class="beq num"><span><b style="color:#7bd88f">${kc(e.intake)}</b><small>ingerides</small></span><em>−</em><span><b style="color:#aaa">${kc(e.bmr)}</b><small>basal (estimat)</small></span><em>−</em><span><b style="color:#ff7a45">${kc(e.active)}</b><small>activitat COROS</small></span><em>=</em><span><b style="color:${col}">${signed(e.balance)}</b><small>balanç</small></span></div>
+    </div>
+  </div>`;
+}
+
+function balanceChart(days: Energy[]) {
+  const W = 640, H = 230, top = 18, bottom = 26, left = 44;
+  const vals = days.map((e) => e.balance ?? 0);
+  const ext = Math.max(800, ...vals.map(Math.abs));
+  const lim = Math.ceil(ext / 500) * 500;
+  const bw = (W - left) / days.length;
+  const y = (v: number) => top + (H - top - bottom) * (1 - (v + lim) / (2 * lim));
+  let out = `<rect x="${left}" y="${y(400)}" width="${W - left}" height="${y(-400) - y(400)}" fill="#7bd88f" opacity=".07"/>`;
+  out += [-lim, -lim / 2, 0, lim / 2, lim].map((g) => `<line x1="${left}" x2="${W}" y1="${y(g)}" y2="${y(g)}" class="grid" ${g === 0 ? 'style="stroke:#555"' : ""}/><text x="${left - 6}" y="${y(g) + 4}" class="ax" text-anchor="end">${g > 0 ? "+" : ""}${g}</text>`).join("");
+  // 7-day rolling mean line
+  let path = "", pen = false;
+  days.forEach((e, i) => {
+    const win = days.slice(Math.max(0, i - 6), i + 1).filter((d) => d.balance != null && !d.partial);
+    if (win.length < 2) return void (pen = false);
+    const m = win.reduce((s2, d) => s2 + d.balance!, 0) / win.length;
+    path += `${pen ? "L" : "M"}${(left + i * bw + bw / 2).toFixed(1)},${y(m).toFixed(1)}`;
+    pen = true;
+  });
+  days.forEach((e, i) => {
+    const x = left + i * bw + bw * 0.15, w = bw * 0.7;
+    if (e.balance != null) {
+      const c = TONE_C[balTone(e.balance, e.partial)];
+      const y0 = y(0), y1 = y(e.balance);
+      out += `<a href="#menjar/${e.day}"><rect x="${x}" y="${Math.min(y0, y1)}" width="${w}" height="${Math.max(1, Math.abs(y1 - y0))}" rx="2" fill="${c}" ${e.partial ? 'opacity=".45"' : ""}><title>${dm(e.day)}: ${signed(e.balance)} kcal (${kc(e.intake)} − ${kc(e.bmr)} − ${kc(e.active)})${e.partial ? " · provisional" : ""}</title></rect></a>`;
+      if (days.length <= 21) out += `<text x="${x + w / 2}" y="${e.balance < 0 ? y1 + 12 : y1 - 4}" class="ax" text-anchor="middle" style="fill:${c};font-size:9px">${signed(e.balance)}</text>`;
+    }
+    if (i % Math.ceil(days.length / 10) === 0 || i === days.length - 1) out += `<text x="${x + w / 2}" y="${H - 6}" class="ax" text-anchor="middle">${dm(e.day)}</text>`;
+  });
+  out += `<path d="${path}" fill="none" stroke="#f0f0f0" stroke-width="2" stroke-dasharray="4 3"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" style="max-width:900px">${out}</svg>
+  <ul class="zleg"><li><b style="background:#7bd88f"></b>Equilibrat (−400 a +400)</li><li><b style="background:#f5a623"></b>Dèficit moderat o superàvit</li><li><b style="background:#ff6b5b"></b>Dèficit &gt; 750</li><li><b style="background:#f0f0f0;height:2px"></b>Mitjana de 7 dies</li></ul>`;
+}
+
+function historyTable(days: string[], focus: string) {
+  if (!days.length) return empty("Encara no hi ha cap dia registrat.");
+  const F = D.food!;
+  const rows = [...days].reverse().map((d) => {
+    const r = F.days.find((x) => x.day === d);
+    const ms = F.meals.filter((m) => m.day === d);
+    const e = energyOf(d);
+    const prot = r?.prot ?? ms.reduce((s2, m) => s2 + (m.prot ?? 0), 0);
+    const hc = r?.hc ?? ms.reduce((s2, m) => s2 + (m.hc ?? 0), 0);
+    return `<a class="hrow ${d === focus ? "on" : ""}" href="#menjar/${d}" style="--t:${TONE_C[balTone(e.balance, e.partial)]}">
+      <span class="hd1"><b>${new Date(d + "T12:00").toLocaleDateString("ca", { weekday: "short", day: "numeric", month: "short" })}</b>${r?.type ? `<small style="color:${TYPE_C[r.type] ?? "#888"}">${esc(r.type)}</small>` : ""}</span>
+      <span class="num"><b>${kc(e.intake)}</b><small>kcal</small></span>
+      <span class="num hb"><b>${signed(e.balance)}</b><small>balanç</small></span>
+      <span class="num hx"><b>${Math.round(prot)}</b><small>g prot</small></span>
+      <span class="num hx"><b>${Math.round(hc)}</b><small>g HC</small></span>
+      <span class="hs">${r?.status ? `<i style="background:${ST_C[r.status] ?? "#555"}"></i>` : ""}${ms.length} àpats →</span></a>`;
+  }).join("");
+  return `<div class="hist">${rows}</div>`;
 }
 
 function viewData() {
@@ -957,7 +1043,7 @@ function viewData() {
 const ROUTES: [string, string, () => string][] = [
   ["avui", "Resum", viewToday],
   ["pla", "Pla", viewPlan],
-  ["menjar", "Menjar", viewFood],
+  ["menjar", "Alimentació", () => viewFood()],
   ["salut", "Salut", viewHealth],
   ["activitats", "Activitats", viewActivities],
   ["repte", "Repte", viewChallenge],
@@ -967,7 +1053,7 @@ const ROUTES: [string, string, () => string][] = [
 function render() {
   const hash = location.hash.slice(1) || "avui";
   const [route, arg] = hash.split("/");
-  const html = route === "activitat" ? viewActivity(arg) : route === "forca" ? viewGym(arg ?? "A") : (ROUTES.find((r) => r[0] === route) ?? ROUTES[0])[2]();
+  const html = route === "activitat" ? viewActivity(arg) : route === "forca" ? viewGym(arg ?? "A") : route === "menjar" ? viewFood(arg) : (ROUTES.find((r) => r[0] === route) ?? ROUTES[0])[2]();
   const active = route === "activitat" ? "activitats" : route === "forca" ? "pla" : route;
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", (a as HTMLElement).dataset.nav === active));
   $("#view").innerHTML = html;
