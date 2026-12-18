@@ -10,12 +10,10 @@ import {
   parseFitness,
   parseLaps,
   parseRecovery,
-  parseRestingHr,
   parseSchedule,
   parseSleepHrv,
   parseSleepOverview,
   parseSportRecords,
-  parseStress,
   parseTrainingLoad,
   type DailyPatch,
 } from "./coros/parsers";
@@ -47,6 +45,20 @@ export async function collect(client: CorosClient, store: Store, o: CollectOptio
   const errors: SyncLog["errors"] = [];
   const timeLeft = () => Date.now() - started.getTime() < budget;
 
+  /** COROS renames tools from time to time: try the current name first, then older ones. */
+  async function callAny(names: string[], args: Record<string, unknown> = {}) {
+    let last: unknown;
+    for (const n of names) {
+      try {
+        return await client.callText(n, args);
+      } catch (e) {
+        last = e;
+        if (!/Unknown tool|Tool not found|invalid_tool_name/i.test(String(e instanceof Error ? e.message : e))) throw e;
+      }
+    }
+    throw last;
+  }
+
   async function step(name: string, fn: () => Promise<void>) {
     if (!timeLeft()) return void errors.push({ step: name, message: "temps esgotat" });
     try {
@@ -69,14 +81,14 @@ export async function collect(client: CorosClient, store: Store, o: CollectOptio
 
   await step("detall", async () => {
     const pending = Object.values(store.activities)
-      .filter((a) => !a.detail_fetched_at && (a.distance_m ?? 0) > 0)
+      .filter((a) => !a.detail_fetched_at)
       .sort((a, b) => b.start_time.localeCompare(a.start_time))
       .slice(0, o.detailLimit ?? 40);
     let n = 0;
     for (const a of pending) {
       if (!timeLeft()) break;
       const args = { labelId: a.source_id, sportType: a.sport_type ?? 100 };
-      const detail = parseActivityDetail(await client.callText("getActivityDetail", args));
+      const detail = parseActivityDetail(await callAny(["queryActivitySummary", "getActivityDetail"], args));
       let maxHr: number | null = null;
       try {
         const laps = parseLaps(await client.callJson("queryActivityLapData", args));
@@ -97,10 +109,15 @@ export async function collect(client: CorosClient, store: Store, o: CollectOptio
 
   const patches: DailyPatch[][] = [];
   const range = { startDate: compact(since), endDate: compact(today) };
-  await step("fc_repos", async () => void patches.push(parseRestingHr(await client.callText("queryRestingHeartRate", { days }))));
-  await step("salut_diaria", async () =>
-    void patches.push(parseDailyHealth(await client.callText("queryDailyHealthData", { days: Math.min(days, 120) }))),
-  );
+  // Daily health (now also carries resting HR and average stress), in 30-day windows.
+  await step("salut_diaria", async () => {
+    let cursor = since;
+    while (cursor <= today && timeLeft()) {
+      const end = iso(new Date(Math.min(Date.parse(cursor) + 29 * DAY, Date.parse(today))));
+      patches.push(parseDailyHealth(await client.callText("queryDailyHealthData", { startDate: compact(cursor), endDate: compact(end) })));
+      cursor = iso(new Date(Date.parse(end) + DAY));
+    }
+  });
   await step("son", async () => void patches.push(parseSleepOverview(await client.callText("querySleepOverview", range))));
   await step("hrv", async () => {
     let cursor = since;
@@ -111,9 +128,8 @@ export async function collect(client: CorosClient, store: Store, o: CollectOptio
     }
   });
   await step("carrega", async () =>
-    void patches.push(parseTrainingLoad(await client.callText("queryTrainingLoadAssessment", { days: Math.min(days, 400) }))),
+    void patches.push(parseTrainingLoad(await client.callText("queryEvoLab", { section: "trainingLoad", days: Math.min(days, 366) }))),
   );
-  await step("estres", async () => void patches.push(parseStress(await client.callText("queryStressLevel", { days: Math.min(days, 120) }))));
 
   let nDaily = 0;
   for (const p of mergeDaily(...patches)) {
@@ -124,8 +140,8 @@ export async function collect(client: CorosClient, store: Store, o: CollectOptio
   counts.dies = nDaily;
 
   await step("forma", async () => {
-    const f = parseFitness(await client.callText("queryFitnessAssessmentOverview"));
-    const r = parseRecovery(await client.callText("queryRecoveryStatus"));
+    const f = parseFitness(await client.callText("queryEvoLab", {}));
+    const r = parseRecovery(await client.callText("queryEvoLab", { section: "recovery" }));
     store.fitness[today] = Object.fromEntries(Object.entries({ ...f, ...r }).filter(([, v]) => v != null));
     counts.forma = 1;
   });
