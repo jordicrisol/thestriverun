@@ -791,7 +791,15 @@ function viewFood(pick?: string) {
   const tgt = dayRow?.type ? F.targets[dayRow.type] : null;
   const acts = D.activities.filter((a) => a.local_date === focus);
 
-  const byMeal = MEAL_ORDER.map((k) => ({ k, items: meals.filter((m) => (MEAL_ORDER.includes(m.meal) ? m.meal : "Altres") === k) })).filter((g) => g.items.length);
+  // Same order as the sheet (the order things were eaten); a time, when written, wins.
+  const ordered = meals.map((m, i) => ({ m, i })).sort((a, b) => (a.m.time && b.m.time ? a.m.time.localeCompare(b.m.time) : 0) || a.i - b.i).map((x) => x.m);
+  const byMeal: { k: string; items: typeof meals }[] = [];
+  for (const m of ordered) {
+    const k = MEAL_ORDER.includes(m.meal) ? m.meal : "Altres";
+    const last = byMeal[byMeal.length - 1];
+    if (last && last.k === k) last.items.push(m);
+    else byMeal.push({ k, items: [m] });
+  }
   const mealCards = byMeal
     .map((g) => {
       const p = g.items.reduce((s, m) => s + (m.prot ?? 0), 0), h = g.items.reduce((s, m) => s + (m.hc ?? 0), 0);
