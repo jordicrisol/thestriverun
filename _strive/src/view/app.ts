@@ -14,7 +14,7 @@ import {
 } from "../metrics";
 import { bars, line } from "./charts";
 import { bmrMifflin } from "../food";
-import { ADJUST_RULES, GYM, GYM_DAYS, PLAN_WEEKS, PRIORITIES, type PlanWeek } from "../plan";
+import { ADJUST_RULES, GYM, GYM_DAYS, PLAN_WEEKS, PRIORITIES, restSeconds, setCount, versionsOf, type GymSession, type GymVersion, type PlanWeek } from "../plan";
 import { heatmap, ring, rings, spark, stackedWeeks, timeline, zoneBar } from "./visuals";
 import type { ViewActivity, ViewData } from "./model";
 
@@ -716,14 +716,25 @@ function viewPlan() {
   ).join("")}</tbody></table></div>`, "Barres: previst · línia blanca: fet")}`;
 }
 
-function viewGym(key: string) {
-  const s = GYM.find((g) => g.key === key.toUpperCase());
-  if (!s) return empty("Sessió no trobada.");
+function findVersion(key: string, ver?: string): { s: GymSession; v: GymVersion; vs: GymVersion[] } | null {
+  const s = GYM.find((g) => g.key === (key ?? "").toUpperCase());
+  if (!s) return null;
+  const vs = versionsOf(s);
+  return { s, v: vs.find((x) => x.key === ver) ?? vs[0], vs };
+}
+
+function viewGym(key: string, ver?: string) {
+  const f = findVersion(key, ver);
+  if (!f) return empty("Sessió no trobada.");
+  const { s, v, vs } = f;
+  const tabs = `<div class="vtabs">${vs.map((x) => `<a href="#forca/${s.key}/${x.key}" class="${x.key === v.key ? "on" : ""}">${esc(x.label)}</a>`).join("")}</div>`;
   return `<a class="back" href="#pla">← Pla</a>
-  <div class="ghero" style="--g:${s.color}"><span class="gbig">${s.key}</span><div><p class="eb" style="color:var(--g)">Sessió de força${s.optional ? " · opcional" : ""}</p><h1 class="h1" style="margin:4px 0 6px">${esc(s.name)}</h1><p class="ms">${s.minutes} min · ${s.exercises.length} exercicis</p></div></div>
+  <div class="ghero" style="--g:${s.color}"><span class="gbig">${s.key}</span><div><p class="eb" style="color:var(--g)">Sessió de força${s.optional ? " · opcional" : ""}</p><h1 class="h1" style="margin:4px 0 6px">${esc(s.name)}</h1><p class="ms">${v.minutes} min · ${v.exercises.length} exercicis</p></div></div>
+  ${tabs}
+  <a class="gostart" href="#entrena/${s.key}/${v.key}" style="--g:${s.color}">▶ Comença l'entrenament</a>
   <p class="lead">${esc(s.when)}</p>
-  <div class="tips"><div><span>🔥 Escalfament</span><p>${esc(s.warmup)}</p></div><div><span>💪 Duresa</span><p>${esc(s.effort)}</p></div><div><span>🔢 Com llegir-ho</span><p>«3 × 8» vol dir 3 tandes de 8 repeticions, amb el descans indicat entre tanda i tanda.</p></div></div>
-  <ol class="exs">${s.exercises
+  <div class="tips"><div><span>🧰 Material</span><p>${esc(v.material)}</p></div><div><span>🔥 Escalfament</span><p>${esc(v.warmup)}</p></div><div><span>💪 Duresa</span><p>${esc(s.effort)}</p></div></div>
+  <ol class="exs">${v.exercises
     .map(
       (e, i) => `<li style="--g:${s.color}"><div class="exh"><span class="exn">${i + 1}</span><div><p class="exi">${esc(e.id)}</p><p class="ext">${esc(e.name)}</p></div></div>
       <div class="chips"><span>${esc(e.sets)}</span><span>⏱ ${esc(e.rest)}</span></div>
@@ -731,8 +742,161 @@ function viewGym(key: string) {
       <a class="vid" href="${esc(e.video)}" target="_blank" rel="noopener noreferrer">▶ Veure el vídeo</a></li>`,
     )
     .join("")}</ol>
-  <p class="note">Els vídeos són de webs externes en anglès; s'entenen sense so. Apunta els pesos a la fitxa de la sessió per pujar-los quan totes les tandes et surtin amb marge.</p>
-  <div class="gnav">${GYM.filter((g) => g.key !== s.key).map((g) => `<a href="#forca/${g.key}" style="--g:${g.color}">Sessió ${g.key} · ${esc(g.name)} →</a>`).join("")}</div>`;
+  <p class="note">«3 × 8» vol dir 3 sèries de 8 repeticions, amb el descans indicat entre sèries. Els vídeos s'obren en una pestanya nova; quan tornis, l'entrenament continua on el vas deixar.</p>
+  <div class="gnav">${GYM.filter((g) => g.key !== s.key).map((g) => `<a href="#forca/${g.key}/${v.key}" style="--g:${g.color}">Sessió ${g.key} · ${esc(g.name)} →</a>`).join("")}</div>`;
+}
+
+// ── Mode entrenament ──────────────────────────────────────────────────────
+
+interface Workout {
+  id: string; // "A/casa"
+  date: string;
+  started: number;
+  idx: number; // 0 = warm-up, 1..n = exercises, n+1 = summary
+  done: Record<string, number>;
+  notes: Record<string, string>;
+  restEnd: number | null;
+}
+const WK = `strive-workout-${P.slug}`;
+let wo: Workout | null = (() => {
+  try {
+    const w = JSON.parse(localStorage.getItem(WK) ?? "null") as Workout | null;
+    return w && w.date === today ? w : null;
+  } catch {
+    return null;
+  }
+})();
+const saveWo = () => {
+  try {
+    wo ? localStorage.setItem(WK, JSON.stringify(wo)) : localStorage.removeItem(WK);
+  } catch {
+    /* storage not available: the workout lives in memory */
+  }
+};
+let tick: number | undefined;
+
+function ensureWorkout(id: string) {
+  if (!wo || wo.id !== id) {
+    wo = { id, date: today, started: Date.now(), idx: 0, done: {}, notes: {}, restEnd: null };
+    saveWo();
+  }
+  return wo;
+}
+
+const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+
+function summaryText(s: GymSession, v: GymVersion, w: Workout) {
+  const mins = Math.round((Date.now() - w.started) / 60000);
+  const lines = v.exercises.map((e) => {
+    const n = setCount(e.sets);
+    const d = w.done[e.id] ?? 0;
+    const note = w.notes[e.id] ? ` · ${w.notes[e.id]}` : "";
+    return `${d >= n ? "✓" : d ? "½" : "✗"} ${e.name}: ${d}/${n} sèries (${e.sets})${note}`;
+  });
+  return `Força ${s.key} · ${v.label} · ${dm(today)} · ${mins} min\n${lines.join("\n")}`;
+}
+
+function viewTrain(key: string, ver?: string) {
+  const f = findVersion(key, ver);
+  if (!f) return empty("Sessió no trobada.");
+  const { s, v } = f;
+  const w = ensureWorkout(`${s.key}/${v.key}`);
+  const n = v.exercises.length;
+  const bar = `<div class="tbar"><a href="#forca/${s.key}/${v.key}">✕</a><span>${s.key} · ${esc(v.label)}</span><span class="num">${Math.min(w.idx, n)}/${n}</span></div><div class="tprog"><i style="width:${(Math.min(w.idx, n) / n) * 100}%;background:${s.color}"></i></div>`;
+  const nav = (prev: boolean, nextLabel: string) => `<div class="tnav">${prev ? '<button data-tnav="-1" class="tb2">← Enrere</button>' : "<span></span>"}<button data-tnav="1" class="tb1" style="--g:${s.color}">${nextLabel}</button></div>`;
+
+  if (w.idx === 0)
+    return `${bar}<div class="tcard" style="--g:${s.color}"><p class="eb" style="color:var(--g)">Escalfament</p><h1 class="h1">Abans de començar</h1><p class="tbig">${esc(v.warmup)}</p><p class="ms">Material: ${esc(v.material)}</p><p class="ms">${esc(s.effort)}</p></div>${nav(false, "Comença →")}`;
+
+  if (w.idx > n) {
+    const txt = summaryText(s, v, w);
+    return `${bar}<div class="tcard" style="--g:${s.color}"><p class="eb" style="color:var(--g)">Fet!</p><h1 class="h1">Resum de la sessió</h1><pre class="tsum">${esc(txt)}</pre>
+    <button class="tb1" data-copy style="--g:${s.color}">Copia el resum</button><p class="ms" id="copied">Enganxa'l al xat del projecte i l'afegeixo a la revisió setmanal.</p></div>
+    <div class="tnav"><button data-tnav="-1" class="tb2">← Enrere</button><button data-reset class="tb2">Tanca i esborra</button></div>`;
+  }
+
+  const e = v.exercises[w.idx - 1];
+  const sets = setCount(e.sets);
+  const d = w.done[e.id] ?? 0;
+  const left = w.restEnd ? Math.max(0, Math.ceil((w.restEnd - Date.now()) / 1000)) : 0;
+  const dots = Array.from({ length: sets }, (_, i) => `<button class="sdot ${i < d ? "on" : ""}" data-set="${i}">${i < d ? "✓" : i + 1}</button>`).join("");
+  return `${bar}<div class="tcard" style="--g:${s.color}">
+    <p class="eb" style="color:var(--g)">Exercici ${w.idx} de ${n}</p><h1 class="h1">${esc(e.name)}</h1>
+    <div class="chips"><span>${esc(e.sets)}</span><span>⏱ ${esc(e.rest)}</span></div>
+    <a class="tvid" href="${esc(e.video)}" target="_blank" rel="noopener noreferrer">▶ Mira el vídeo</a>
+    <p class="tbig">${esc(e.how)}</p>
+    <p class="ml">Toca cada sèrie quan l'acabis</p><div class="sdots">${dots}</div>
+    <div class="trest ${left ? "" : "off"}" id="rest"><span>Descans</span><b class="num" id="restv">${mmss(left)}</b><button data-skip class="tb2">Salta</button></div>
+    <label class="ml" for="wnote">Pes o repeticions (opcional)</label><input id="wnote" class="tin" data-note="${esc(e.id)}" value="${esc(w.notes[e.id] ?? "")}" placeholder="Ex.: 10 kg + motxilla, 10-10-8">
+  </div>${nav(true, w.idx === n ? "Acaba →" : "Següent →")}`;
+}
+
+function beep() {
+  try {
+    navigator.vibrate?.([300, 120, 300]);
+    const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+    const o = ctx.createOscillator();
+    o.frequency.value = 880;
+    o.connect(ctx.destination);
+    o.start();
+    o.stop(ctx.currentTime + 0.35);
+  } catch {
+    /* no sound available */
+  }
+}
+
+function startTicker() {
+  clearInterval(tick);
+  tick = window.setInterval(() => {
+    const el = document.getElementById("restv");
+    if (!wo?.restEnd || !el) return;
+    const left = Math.max(0, Math.ceil((wo.restEnd - Date.now()) / 1000));
+    el.textContent = mmss(left);
+    if (left === 0) {
+      wo.restEnd = null;
+      saveWo();
+      document.getElementById("rest")?.classList.add("off");
+      beep();
+    }
+  }, 250);
+}
+
+function trainClick(t: HTMLElement): boolean {
+  if (!wo || !location.hash.startsWith("#entrena/")) return false;
+  const [, key, ver] = location.hash.slice(1).split("/");
+  const f = findVersion(key, ver);
+  if (!f) return false;
+  const btn = t.closest("button") as HTMLElement | null;
+  if (!btn) return false;
+  const { v } = f;
+  if (btn.dataset.tnav) {
+    wo.idx = Math.max(0, Math.min(v.exercises.length + 1, wo.idx + Number(btn.dataset.tnav)));
+    wo.restEnd = null;
+  } else if (btn.dataset.set != null) {
+    const e = v.exercises[wo.idx - 1];
+    const i = Number(btn.dataset.set);
+    const d = wo.done[e.id] ?? 0;
+    wo.done[e.id] = i < d ? i : i + 1;
+    const sets = setCount(e.sets);
+    wo.restEnd = i >= d && wo.done[e.id] < sets ? Date.now() + restSeconds(e.rest) * 1000 : null;
+  } else if (btn.dataset.skip != null) {
+    wo.restEnd = null;
+  } else if (btn.dataset.copy != null) {
+    const txt = summaryText(f.s, v, wo);
+    navigator.clipboard?.writeText(txt).then(
+      () => ($("#copied").textContent = "Copiat. Enganxa'l al xat del projecte."),
+      () => ($("#copied").textContent = "No s'ha pogut copiar: selecciona el text i copia'l."),
+    );
+    return true;
+  } else if (btn.dataset.reset != null) {
+    wo = null;
+    saveWo();
+    location.hash = `#forca/${f.s.key}/${v.key}`;
+    return true;
+  } else return false;
+  saveWo();
+  render(true);
+  return true;
 }
 
 // ── Alimentació ───────────────────────────────────────────────────────────
@@ -1058,14 +1222,15 @@ const ROUTES: [string, string, () => string][] = [
   ["dades", "Dades", viewData],
 ];
 
-function render() {
+function render(keepScroll = false) {
   const hash = location.hash.slice(1) || "avui";
   const [route, arg] = hash.split("/");
-  const html = route === "activitat" ? viewActivity(arg) : route === "forca" ? viewGym(arg ?? "A") : route === "menjar" ? viewFood(arg) : (ROUTES.find((r) => r[0] === route) ?? ROUTES[0])[2]();
-  const active = route === "activitat" ? "activitats" : route === "forca" ? "pla" : route;
+  const html = route === "activitat" ? viewActivity(arg) : route === "forca" ? viewGym(arg ?? "A", hash.split("/")[2]) : route === "entrena" ? viewTrain(arg ?? "A", hash.split("/")[2]) : route === "menjar" ? viewFood(arg) : (ROUTES.find((r) => r[0] === route) ?? ROUTES[0])[2]();
+  const active = route === "activitat" ? "activitats" : route === "forca" || route === "entrena" ? "pla" : route;
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", (a as HTMLElement).dataset.nav === active));
   $("#view").innerHTML = html;
-  window.scrollTo(0, 0);
+  document.body.classList.toggle("training", route === "entrena");
+  if (!keepScroll) window.scrollTo(0, 0);
 }
 
 function readyWidget() {
@@ -1086,9 +1251,18 @@ function shell() {
 
 shell();
 render();
-addEventListener("hashchange", render);
+addEventListener("hashchange", () => render());
+startTicker();
+document.addEventListener("input", (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.dataset.note && wo) {
+    wo.notes[t.dataset.note] = t.value;
+    saveWo();
+  }
+});
 document.addEventListener("click", (e) => {
   const t = e.target as HTMLElement;
+  if (trainClick(t)) return;
   if (t.dataset.range) {
     healthRange = Number(t.dataset.range);
     render();
