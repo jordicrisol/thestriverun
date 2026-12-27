@@ -128,3 +128,112 @@ export const ADJUST_RULES = [
   "Dolor que modifica la gambada o que dura més de 48 h: s'atura la càrrega i es valora amb un fisioterapeuta.",
   "Mai s'augmenten alhora km, desnivell i intensitat.",
 ];
+
+/** An alternative way of doing a gym session, for days without a gym. */
+export interface GymVersion {
+  key: string;
+  label: string;
+  minutes: number;
+  material: string;
+  warmup: string;
+  exercises: Exercise[];
+}
+
+const yt = (q: string) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+const WARM_LEGS = "20 esquats sense pes, 10 gambades per cama i 20 puntetes.";
+
+/** Home versions of each session. Extra load: a 10 kg stone and a backpack with books or water bottles. */
+export const HOME: Record<"A" | "B" | "C", GymVersion[]> = {
+  A: [
+    {
+      key: "casa",
+      label: "Casa",
+      minutes: 40,
+      material: "Pedra de 10 kg, motxilla amb pes (8-15 kg), esglaó, sofà, goma i roda abdominal",
+      warmup: WARM_LEGS,
+      exercises: [
+        { id: "A1", name: "Esquat búlgar amb motxilla i pedra", sets: "3 × 8-10 per cama", rest: "90 s", how: "Motxilla a l'esquena i pedra davant del pit. Peu del darrere sobre el sofà. Baixa doblegant la cama del davant i torna a pujar empenyent amb aquesta cama.", video: yt("bulgarian split squat") },
+        { id: "A2", name: "Pes mort amb motxilla i pedra", sets: "4 × 8", rest: "90 s", how: "Motxilla posada i la pedra sobre un llibre gruixut, entre els peus. Cul enrere amb l'esquena recta, agafa la pedra i aixeca't empenyent el terra. Si és fàcil, fes-lo a una cama.", video: yt("backpack deadlift at home") },
+        { id: "A3", name: "Bessons a una cama, genoll estirat", sets: "3 × 12 per cama", rest: "60 s", how: "Punta del peu a la vora d'un esglaó, mà a la paret. Baixa el taló en 3 segons i puja ben amunt. La baixada lenta és la que protegeix els bessons.", video: yt("single leg calf raise on step") },
+        { id: "A4", name: "Soli a una cama, genoll flexionat", sets: "3 × 15-20 per cama", rest: "60 s", how: "Igual que l'anterior, però amb el genoll una mica doblegat tota l'estona i la pedra a la mà del mateix costat. Treballa la part baixa del bessó.", video: yt("bent knee calf raise soleus") },
+        { id: "A5", name: "Pallof amb goma", sets: "3 × 10 per costat", rest: "45 s", how: "Goma lligada al pom d'una porta, a l'altura del pit, de costat. Estira els braços endavant i aguanta 2 segons sense deixar que el cos giri.", video: "https://barbend.com/pallof-press" },
+        { id: "A6", name: "Planxa Copenhaguen", sets: "3 × 20 s per costat", rest: "45 s", how: "Planxa de costat amb la cama de dalt recolzada al sofà, pel turmell (o pel genoll, més fàcil). Cos recte.", video: yt("copenhagen plank") },
+        { id: "A7", name: "Roda abdominal de genolls", sets: "3 × 6-8", rest: "60 s", how: "De genolls sobre una tovallola. Avança només fins on l'esquena no s'enfonsi i torna. Si notes la lumbar, canvia-la per dead bug.", video: "https://www.puregym.com/exercises/abs/ab-wheel-rollouts/" },
+      ],
+    },
+  ],
+  B: [
+    {
+      key: "casa",
+      label: "Casa",
+      minutes: 35,
+      material: "Pedra de 10 kg, motxilla amb pes, esglaó o graó, sofà i goma",
+      warmup: WARM_LEGS,
+      exercises: [
+        { id: "B1", name: "Pujar a un graó alt amb pes", sets: "3 × 8 per cama", rest: "90 s", how: "Motxilla posada i pedra al pit. Puja a un graó o esglaó estable empenyent només amb la cama de dalt. Si fas servir una cadira, que estigui contra la paret.", video: yt("weighted step up") },
+        { id: "B2", name: "Baixada lenta d'un esglaó", sets: "3 × 8 per cama", rest: "60 s", how: "Dret sobre l'esglaó amb una cama. Baixa l'altre peu a terra en 4 segons doblegant el genoll de dalt, i torna a pujar. Prepara les baixades.", video: yt("eccentric step down") },
+        { id: "B3", name: "Pes mort a una cama amb la pedra", sets: "3 × 8 per cama", rest: "60 s", how: "Pedra a la mà contrària a la cama de terra. Inclina't endavant amb l'esquena recta mentre l'altra cama puja enrere, com un balancí.", video: yt("single leg romanian deadlift") },
+        { id: "B4", name: "Pont de glutis amb la pedra", sets: "3 × 12", rest: "60 s", how: "Espatlles al sofà i pedra sobre els malucs. Puja el cul fins que el cos quedi pla i estreny a dalt. Quan sigui fàcil, a una cama.", video: yt("hip thrust on couch") },
+        { id: "B5", name: "Rem amb goma a la porta", sets: "3 × 12", rest: "60 s", how: "Goma al pom d'una porta tancada (que obri cap a l'altre costat). Estira cap a la panxa ajuntant les espatlles.", video: yt("resistance band row door anchor") },
+        { id: "B6", name: "Dead bug", sets: "3 × 10", rest: "45 s", how: "D'esquena, braços amunt i genolls a 90°. Baixa el braç i la cama contraris sense que l'esquena se separi de terra.", video: "https://musclewiki.com/exercise/dead-bug" },
+        { id: "B7", name: "Planxa", sets: "3 × 40 s", rest: "45 s", how: "Sobre els avantbraços i les puntes dels peus, cos recte i abdomen estret.", video: yt("forearm plank") },
+      ],
+    },
+    {
+      key: "goma",
+      label: "Només goma",
+      minutes: 35,
+      material: "Goma i un esglaó. Sense pes: baixa molt a poc a poc",
+      warmup: WARM_LEGS,
+      exercises: [
+        { id: "B1", name: "Esquat búlgar sense pes", sets: "3 × 12 per cama", rest: "90 s", how: "Peu del darrere sobre una cadira o el sofà. Baixa comptant 3 segons i puja normal. Si tens la motxilla, posa-hi 2-3 ampolles d'aigua.", video: yt("bulgarian split squat bodyweight") },
+        { id: "B2", name: "Baixada lenta d'un esglaó", sets: "3 × 8 per cama", rest: "60 s", how: "Dret sobre l'esglaó amb una cama. Baixa l'altre peu a terra en 4 segons i torna a pujar.", video: yt("eccentric step down") },
+        { id: "B3", name: "Pes mort a una cama amb goma", sets: "3 × 10 per cama", rest: "60 s", how: "Trepitja la goma amb el peu de terra i agafa-la amb la mà contrària. Inclina't endavant amb l'esquena recta i torna a pujar.", video: yt("single leg romanian deadlift resistance band") },
+        { id: "B4", name: "Pont de glutis a una cama", sets: "3 × 12 per cama", rest: "60 s", how: "Estirat a terra, un peu recolzat i l'altra cama estirada. Puja el cul i estreny a dalt.", video: yt("single leg glute bridge") },
+        { id: "B5", name: "Bessons a una cama en un esglaó", sets: "3 × 15 per cama", rest: "60 s", how: "Punta del peu a la vora de l'esglaó. Baixa el taló en 3 segons i puja ben amunt.", video: yt("single leg calf raise on step") },
+        { id: "B6", name: "Rem amb goma a la porta", sets: "3 × 12", rest: "60 s", how: "Goma al pom d'una porta tancada. Estira cap a la panxa ajuntant les espatlles.", video: yt("resistance band row door anchor") },
+        { id: "B7", name: "Pallof amb goma", sets: "3 × 10 per costat", rest: "45 s", how: "Goma a l'altura del pit, de costat. Estira els braços endavant i aguanta 2 segons sense girar.", video: "https://barbend.com/pallof-press" },
+        { id: "B8", name: "Dead bug", sets: "3 × 10", rest: "45 s", how: "D'esquena, braços amunt i genolls a 90°. Baixa el braç i la cama contraris sense aixecar l'esquena.", video: "https://musclewiki.com/exercise/dead-bug" },
+        { id: "B9", name: "Planxa", sets: "3 × 40 s", rest: "45 s", how: "Sobre els avantbraços i les puntes dels peus, cos recte.", video: yt("forearm plank") },
+      ],
+    },
+  ],
+  C: [
+    {
+      key: "casa",
+      label: "Casa",
+      minutes: 35,
+      material: "Motxilla, pedra de 10 kg, sofà, cadira contra la paret, goma i roda abdominal",
+      warmup: "Cercles amb els braços endavant i enrere i 10 flexions fàcils amb els genolls a terra.",
+      exercises: [
+        { id: "C1", name: "Flexions", sets: "4 × 10-15", rest: "60-90 s", how: "Mans a l'amplada de les espatlles i cos recte. Baixa el pit fins a prop de terra. Si en fas més de 15 fàcilment, posa't la motxilla.", video: "https://musclewiki.com/exercise/push-up" },
+        { id: "C2", name: "Flexions amb els peus al sofà", sets: "3 × 8-12", rest: "60-90 s", how: "Peus sobre el sofà i mans a terra. Treballen la part alta del pit.", video: yt("decline push up") },
+        { id: "C3", name: "Fons de tríceps en una cadira", sets: "3 × 10-12", rest: "60 s", how: "Cadira contra la paret, mans a la vora darrere teu. Baixa doblegant els colzes, sense baixar gaire (carrega l'espatlla), i puja.", video: yt("chair tricep dips") },
+        { id: "C4", name: "Curl de bíceps amb goma", sets: "3 × 12-15", rest: "60 s", how: "Trepitja la goma i porta les mans a les espatlles amb els colzes enganxats al cos.", video: "https://musclewiki.com/exercise/band-curl" },
+        { id: "C5", name: "Rem a una mà amb la pedra", sets: "3 × 10 per braç", rest: "60 s", how: "Una mà i un genoll al sofà, esquena plana. Amb l'altra mà, estira la pedra cap al maluc.", video: yt("one arm dumbbell row") },
+        { id: "C6", name: "Extensió de tríceps amb goma", sets: "3 × 12", rest: "60 s", how: "Trepitja la goma, passa-la per darrere del cap i estira els braços cap amunt.", video: "https://musclewiki.com/exercise/band-overhead-tricep-extension" },
+        { id: "C7", name: "Roda abdominal de genolls", sets: "3 × 8", rest: "60 s", how: "De genolls. Avança fins on l'esquena no s'enfonsi i torna.", video: "https://www.puregym.com/exercises/abs/ab-wheel-rollouts/" },
+        { id: "C8", name: "Planxa lateral", sets: "2 × 30 s per costat", rest: "45 s", how: "Recolzat sobre un avantbraç, cos recte de cap a peus.", video: yt("side plank") },
+      ],
+    },
+  ],
+};
+
+/** Gym version first, then the home ones. */
+export function versionsOf(s: GymSession): GymVersion[] {
+  return [{ key: "gimnas", label: "Gimnàs", minutes: s.minutes, material: "Gimnàs", warmup: s.warmup, exercises: s.exercises }, ...HOME[s.key]];
+}
+
+/** Rest in seconds from texts like "90 s", "2-3 min" or "60-90 s" (ranges take the middle). */
+export function restSeconds(rest: string): number {
+  const m = rest.match(/(\d+)(?:\s*-\s*(\d+))?\s*(min|s)/);
+  if (!m) return 60;
+  const v = m[2] ? (Number(m[1]) + Number(m[2])) / 2 : Number(m[1]);
+  return Math.round(m[3] === "min" ? v * 60 : v);
+}
+
+/** Number of sets from texts like "3 × 8 per cama". */
+export function setCount(sets: string): number {
+  const m = sets.match(/^(\d+)/);
+  return m ? Number(m[1]) : 3;
+}
