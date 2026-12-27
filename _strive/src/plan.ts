@@ -223,3 +223,67 @@ export const HOME: Record<"A" | "B" | "C", GymVersion[]> = {
 export function versionsOf(s: GymSession): GymVersion[] {
   return [{ key: "gimnas", label: "Gimnàs", minutes: s.minutes, material: "Gimnàs", warmup: s.warmup, exercises: s.exercises }, ...HOME[s.key]];
 }
+
+/**
+ * Starting load and how to progress, per version and exercise ("gimnas:A1").
+ * Starting loads are estimates for ~60 kg: the first week, adjust them so each
+ * set ends with 2-3 reps in reserve (RPE 7), and write down the real weight.
+ */
+export const LOADS: Record<string, { load: string; progress: string }> = {
+  // Gimnàs
+  "gimnas:A1": { load: "40-50 kg en total, barra inclosa", progress: "Si fas les 4 × 5 amb marge i l'esquena bé, +5 kg la sessió següent. Objectiu al març: uns 80-90 kg. Si molesta la lumbar, no pugis." },
+  "gimnas:A2": { load: "2 manuelles de 6-8 kg", progress: "Comença a 8 repeticions. Quan facis 3 × 10 per cama, +2 kg a cada mà i torna a 8." },
+  "gimnas:A3": { load: "1 manuella de 10 kg", progress: "Quan facis 3 × 12 per cama, +2 kg." },
+  "gimnas:A4": { load: "20-30 kg sobre els genolls", progress: "Quan facis 3 × 20, +5 kg i torna a 15." },
+  "gimnas:A5": { load: "Goma mitjana o politja a 5-10 kg", progress: "Primer allarga la pausa (2 → 5 s). Després, separa't més o puja el pes." },
+  "gimnas:A6": { load: "Pes corporal, amb el genoll recolzat", progress: "+5 s per setmana. Quan facis 30 s, passa a recolzar-hi el peu i torna a 20 s." },
+  "gimnas:B1": { load: "2 manuelles de 6-8 kg", progress: "Quan facis 3 × 10 per cama, +2 kg a cada mà i torna a 8." },
+  "gimnas:B2": { load: "Pes corporal", progress: "Primer, calaix més alt. Després, una manuella de 4-6 kg. Mantén sempre els 4 segons de baixada." },
+  "gimnas:B3": { load: "1 manuella de 10-12 kg", progress: "Quan facis 3 × 10 per cama, +2 kg i torna a 8." },
+  "gimnas:B4": { load: "30-40 kg en total, barra inclosa", progress: "Quan facis 3 × 12, +5 kg i torna a 10." },
+  "gimnas:B5": { load: "Pes corporal (o rem amb 14-16 kg)", progress: "Quan facis 3 × 10, afegeix 2,5 kg amb un cinturó. Si no en surten 6, fes-les amb goma d'assistència." },
+  "gimnas:B6": { load: "Pes corporal", progress: "De 8 a 12 per costat. Després, aguanta 3 s a baix." },
+  "gimnas:B7": { load: "Pes corporal", progress: "Quan facis 3 × 15, peus elevats o una motxilla." },
+  "gimnas:C1": { load: "2 manuelles de 14-16 kg", progress: "Comença a 6-8 repeticions. Quan facis 4 × 10, +2 kg a cada mà." },
+  "gimnas:C2": { load: "2 manuelles de 12 kg", progress: "Quan facis 3 × 12, +2 kg." },
+  "gimnas:C3": { load: "Pes corporal", progress: "Quan facis 3 × 12, afegeix 2,5-5 kg amb un cinturó. Si no en surten 8, amb assistència." },
+  "gimnas:C4": { load: "2 manuelles de 8-10 kg", progress: "Quan facis 3 × 12, +2 kg i torna a 8." },
+  "gimnas:C5": { load: "1 manuella de 16-18 kg", progress: "Quan facis 3 × 10 per braç, +2 kg." },
+  // Casa (pedra de 10 kg + motxilla)
+  "casa:A1": { load: "Pedra 10 kg + motxilla de 6-8 kg", progress: "Quan facis 3 × 10 per cama, +2 kg a la motxilla (fins a 15). Al màxim, baixa en 3 segons." },
+  "casa:A2": { load: "Pedra 10 kg + motxilla de 8-10 kg", progress: "Quan facis 4 × 10, +2 kg a la motxilla. Quan ja no en puguis posar més, passa'l a una cama." },
+  "casa:A3": { load: "Pes corporal", progress: "Quan facis 3 × 15, agafa la pedra amb la mà del mateix costat." },
+  "casa:A4": { load: "Pedra de 10 kg a la mà", progress: "Quan facis 3 × 20, posa't també la motxilla." },
+  "casa:A5": { load: "Goma", progress: "Allarga la pausa (2 → 5 s) i després separa't més de la porta." },
+  "casa:A6": { load: "Pes corporal, amb el genoll", progress: "+5 s per setmana. A 30 s, passa al turmell i torna a 20 s." },
+  "casa:A7": { load: "Pes corporal, mig recorregut", progress: "Primer, de 6 a 10 repeticions. Després, avança una mica més, sempre sense que l'esquena s'enfonsi." },
+  "casa:B1": { load: "Pedra 10 kg + motxilla de 6-8 kg", progress: "Quan facis 3 × 10 per cama, +2 kg a la motxilla." },
+  "casa:B2": { load: "Pes corporal", progress: "Esglaó més alt. Després, la pedra a les mans." },
+  "casa:B3": { load: "Pedra de 10 kg", progress: "Quan facis 3 × 12 per cama, posa't també la motxilla." },
+  "casa:B4": { load: "Pedra de 10 kg", progress: "Quan facis 3 × 15, passa a una cama amb la pedra." },
+  "casa:B5": { load: "Goma", progress: "Quan facis 3 × 15, una goma més dura o separa't més." },
+  "casa:B6": { load: "Pes corporal", progress: "De 10 a 12 per costat. Després, aguanta 3 s a baix." },
+  "casa:B7": { load: "Pes corporal", progress: "+10 s per setmana fins a 60 s. Després, aixeca un peu." },
+  "casa:C1": { load: "Pes corporal", progress: "Quan facis 4 × 15, posa't la motxilla (6-8 kg) i torna a 10." },
+  "casa:C2": { load: "Pes corporal", progress: "Quan facis 3 × 12, posa't la motxilla." },
+  "casa:C3": { load: "Pes corporal, cames doblegades", progress: "Quan facis 3 × 12, estira les cames." },
+  "casa:C4": { load: "Goma", progress: "Quan facis 3 × 15, una goma més dura o agafa-la més curta." },
+  "casa:C5": { load: "Pedra de 10 kg", progress: "Quan facis 3 × 15 per braç, posa la pedra dins la motxilla amb més pes." },
+  "casa:C6": { load: "Goma", progress: "Quan facis 3 × 15, una goma més dura." },
+  "casa:C7": { load: "Pes corporal", progress: "De 8 a 10. Després, avança una mica més." },
+  "casa:C8": { load: "Pes corporal", progress: "+10 s per setmana fins a 45 s." },
+  // Només goma
+  "goma:B1": { load: "Pes corporal (o motxilla amb aigua)", progress: "Quan facis 3 × 15 per cama, baixa en 4 segons." },
+  "goma:B2": { load: "Pes corporal", progress: "Esglaó més alt." },
+  "goma:B3": { load: "Goma", progress: "Agafa la goma més curta." },
+  "goma:B4": { load: "Pes corporal", progress: "Aguanta 2 s a dalt." },
+  "goma:B5": { load: "Pes corporal", progress: "Baixa en 4 segons." },
+  "goma:B6": { load: "Goma", progress: "Separa't més de la porta." },
+  "goma:B7": { load: "Goma", progress: "Allarga la pausa fins a 5 s." },
+  "goma:B8": { load: "Pes corporal", progress: "Aguanta 3 s a baix." },
+  "goma:B9": { load: "Pes corporal", progress: "+10 s fins a 60 s." },
+};
+
+/** General progression rule, shown on every session. */
+export const PROGRESSION =
+  "Doble progressió: comença al mínim de repeticions. Quan facis totes les sèries al màxim de repeticions amb 2-3 de marge, puja el pes i torna al mínim. Una pujada cada vegada, mai dues alhora. Les setmanes de descàrrega, mateix pes i una sèrie menys.";

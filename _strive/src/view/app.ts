@@ -14,7 +14,7 @@ import {
 } from "../metrics";
 import { bars, line } from "./charts";
 import { bmrMifflin } from "../food";
-import { ADJUST_RULES, GYM, GYM_DAYS, PLAN_WEEKS, PRIORITIES, versionsOf, type GymSession, type GymVersion, type PlanWeek } from "../plan";
+import { ADJUST_RULES, GYM, GYM_DAYS, LOADS, PLAN_WEEKS, PRIORITIES, PROGRESSION, versionsOf, type GymSession, type GymVersion, type PlanWeek } from "../plan";
 import { heatmap, ring, rings, spark, stackedWeeks, timeline, zoneBar } from "./visuals";
 import type { ViewActivity, ViewData } from "./model";
 
@@ -732,16 +732,18 @@ function viewGym(key: string, ver?: string) {
   <div class="ghero" style="--g:${s.color}"><span class="gbig">${s.key}</span><div><p class="eb" style="color:var(--g)">Sessió de força${s.optional ? " · opcional" : ""}</p><h1 class="h1" style="margin:4px 0 6px">${esc(s.name)}</h1><p class="ms">${v.minutes} min · ${v.exercises.length} exercicis</p></div></div>
   ${tabs}
   <p class="lead">${esc(s.when)}</p>
-  <div class="tips"><div><span>🧰 Material</span><p>${esc(v.material)}</p></div><div><span>🔥 Escalfament</span><p>${esc(v.warmup)}</p></div><div><span>💪 Duresa</span><p>${esc(s.effort)}</p></div></div>
+  <div class="tips"><div><span>🧰 Material</span><p>${esc(v.material)}</p></div><div><span>🔥 Escalfament</span><p>${esc(v.warmup)}</p></div><div><span>💪 Duresa</span><p>${esc(s.effort)}</p></div><div><span>📈 Progressió</span><p>${esc(PROGRESSION)}</p></div></div>
   <ol class="exs">${v.exercises
     .map(
       (e, i) => `<li style="--g:${s.color}"><div class="exh"><span class="exn">${i + 1}</span><div><p class="exi">${esc(e.id)}</p><p class="ext">${esc(e.name)}</p></div></div>
       <div class="chips"><span>${esc(e.sets)}</span><span>⏱ ${esc(e.rest)}</span></div>
+      ${LOADS[`${v.key}:${e.id}`] ? `<p class="exload"><b>🏋 Pes inicial</b> ${esc(LOADS[`${v.key}:${e.id}`].load)}</p>` : ""}
       <p class="exhow">${esc(e.how)}</p>
+      ${LOADS[`${v.key}:${e.id}`] ? `<p class="exprog"><b>📈 Quan pujar</b> ${esc(LOADS[`${v.key}:${e.id}`].progress)}</p>` : ""}
       <a class="vid" href="${esc(e.video)}" target="_blank" rel="noopener noreferrer">▶ Veure el vídeo</a></li>`,
     )
     .join("")}</ol>
-  <p class="note">«3 × 8» vol dir 3 sèries de 8 repeticions, amb el descans indicat entre sèries. Els vídeos s'obren en una pestanya nova.</p>
+  <p class="note">Els pesos inicials són orientatius: la primera setmana ajusta'ls perquè cada sèrie acabi amb 2-3 repeticions de marge, i apunta el pes real al COROS. «3 × 8» vol dir 3 sèries de 8 repeticions, amb el descans indicat entre sèries. Els vídeos s'obren en una pestanya nova.</p>
   <div class="gnav">${GYM.filter((g) => g.key !== s.key).map((g) => `<a href="#forca/${g.key}/${v.key}" style="--g:${g.color}">Sessió ${g.key} · ${esc(g.name)} →</a>`).join("")}</div>`;
 }
 
