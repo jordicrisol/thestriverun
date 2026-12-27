@@ -727,7 +727,7 @@ function viewGym(key: string, ver?: string) {
   const f = findVersion(key, ver);
   if (!f) return empty("Sessió no trobada.");
   const { s, v, vs } = f;
-  const tabs = `<div class="vtabs">${vs.map((x) => `<a href="#forca/${s.key}/${x.key}" class="${x.key === v.key ? "on" : ""}">${esc(x.label)}</a>`).join("")}</div>`;
+  const tabs = vs.length < 2 ? "" : `<div class="vtabs">${vs.map((x) => `<a href="#forca/${s.key}/${x.key}" class="${x.key === v.key ? "on" : ""}">${esc(x.label)}</a>`).join("")}</div>`;
   return `<a class="back" href="#pla">← Pla</a>
   <div class="ghero" style="--g:${s.color}"><span class="gbig">${s.key}</span><div><p class="eb" style="color:var(--g)">Sessió de força${s.optional ? " · opcional" : ""}</p><h1 class="h1" style="margin:4px 0 6px">${esc(s.name)}</h1><p class="ms">${v.minutes} min · ${v.exercises.length} exercicis</p></div></div>
   ${tabs}

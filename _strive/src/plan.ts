@@ -57,7 +57,7 @@ export interface Exercise {
 }
 
 export interface GymSession {
-  key: "A" | "B" | "C";
+  key: "A" | "B" | "C" | "D";
   name: string;
   minutes: number;
   color: string;
@@ -65,6 +65,8 @@ export interface GymSession {
   warmup: string;
   effort: string;
   optional?: boolean;
+  /** Only done at home: no gym version. */
+  homeOnly?: boolean;
   exercises: Exercise[];
 }
 
@@ -121,6 +123,26 @@ export const GYM: GymSession[] = [
       { id: "C5", name: "Rem amb manuella", sets: "3 × 8-10 per braç", rest: "60 s", how: "Recolza un genoll i la mà del mateix costat en un banc, amb l'esquena plana. Amb l'altra mà, estira la manuella cap a la cintura i baixa-la. Equilibra el pit amb l'esquena.", video: "https://musclewiki.com/exercise/dumbbell-kneeling-single-arm-row" },
     ],
   },
+  {
+    key: "D",
+    name: "Core a casa",
+    minutes: 25,
+    color: "#ff9f43",
+    optional: true,
+    homeOnly: true,
+    when: "Un tronc fort aguanta la postura amb la motxilla, a les baixades i quan arriba la fatiga. Qualsevol dia, també el dia abans de la tirada llarga, perquè no cansa les cames. Opcional: 1-2 cops per setmana, millor en dies sense A ni C (que ja porten core).",
+    warmup: "Gat-vaca a quatre grapes (10 vegades), 10 rotacions de tronc de peu i 20 s de planxa fàcil.",
+    effort: "Qualitat abans que quantitat: l'esquena no s'ha d'enfonsar mai. Si la tècnica s'espatlla, atura la sèrie.",
+    exercises: [
+      { id: "D1", name: "Dead bug", sets: "3 × 10 per costat", rest: "45 s", how: "D'esquena, braços cap al sostre i genolls a 90°. Baixa alhora un braç enrere i la cama contrària endavant, sense que la part baixa de l'esquena se separi de terra.", video: "https://musclewiki.com/exercise/dead-bug" },
+      { id: "D2", name: "Bird dog", sets: "3 × 8 per costat", rest: "45 s", how: "A quatre grapes. Estira el braç d'un costat i la cama de l'altre, aguanta 3 segons i torna. El maluc no ha de girar ni caure.", video: "https://www.onepeloton.com/blog/bird-dog-exercise" },
+      { id: "D3", name: "Pallof amb goma", sets: "3 × 10 per costat", rest: "45 s", how: "Goma al pom d'una porta, a l'altura del pit, de costat. Estira els braços endavant i aguanta 2 segons sense deixar que el cos giri.", video: "https://barbend.com/pallof-press" },
+      { id: "D4", name: "Planxa lateral", sets: "3 × 30 s per costat", rest: "45 s", how: "Recolzat sobre un avantbraç, cos recte de cap a peus. Els malucs no han de caure.", video: "https://www.youtube.com/results?search_query=side%20plank" },
+      { id: "D5", name: "Passejada amb la pedra a una mà", sets: "3 × 40 s per costat", rest: "45 s", how: "Agafa la pedra amb una mà (amb una tovallola) i camina pel passadís ben dret, sense inclinar-te cap a la pedra. És el que fa el tronc quan portes la motxilla carregada d'un costat.", video: "https://www.youtube.com/results?search_query=suitcase%20carry" },
+      { id: "D6", name: "Planxa amb tocs d'espatlla", sets: "3 × 10 per costat", rest: "45 s", how: "Planxa amb els braços estirats i els peus una mica separats. Toca't l'espatlla contrària amb una mà i després amb l'altra, sense que el maluc es mogui.", video: "https://www.youtube.com/results?search_query=plank%20shoulder%20taps" },
+      { id: "D7", name: "Roda abdominal de genolls", sets: "3 × 6-8", rest: "60 s", how: "De genolls sobre una tovallola. Avança només fins on l'esquena no s'enfonsi i torna. Si notes la lumbar, salta-la.", video: "https://www.puregym.com/exercises/abs/ab-wheel-rollouts/" },
+    ],
+  },
 ];
 
 export const ADJUST_RULES = [
@@ -143,7 +165,8 @@ const yt = (q: string) => `https://www.youtube.com/results?search_query=${encode
 const WARM_LEGS = "20 esquats sense pes, 10 gambades per cama i 20 puntetes.";
 
 /** Home versions of each session. Extra load: a 10 kg stone and a backpack with books or water bottles. */
-export const HOME: Record<"A" | "B" | "C", GymVersion[]> = {
+export const HOME: Record<"A" | "B" | "C" | "D", GymVersion[]> = {
+  D: [],
   A: [
     {
       key: "casa",
@@ -221,6 +244,7 @@ export const HOME: Record<"A" | "B" | "C", GymVersion[]> = {
 
 /** Gym version first, then the home ones. */
 export function versionsOf(s: GymSession): GymVersion[] {
+  if (s.homeOnly) return [{ key: "casa", label: "Casa", minutes: s.minutes, material: "Goma, roda abdominal, pedra de 10 kg i una tovallola", warmup: s.warmup, exercises: s.exercises }];
   return [{ key: "gimnas", label: "Gimnàs", minutes: s.minutes, material: "Gimnàs", warmup: s.warmup, exercises: s.exercises }, ...HOME[s.key]];
 }
 
@@ -272,6 +296,14 @@ export const LOADS: Record<string, { load: string; progress: string }> = {
   "casa:C6": { load: "Goma", progress: "Quan facis 3 × 15, una goma més dura." },
   "casa:C7": { load: "Pes corporal", progress: "De 8 a 10. Després, avança una mica més." },
   "casa:C8": { load: "Pes corporal", progress: "+10 s per setmana fins a 45 s." },
+  // Core a casa (sessió D)
+  "casa:D1": { load: "Pes corporal", progress: "De 10 a 12 per costat. Després, aguanta 3 s a baix o agafa la pedra amb les mans." },
+  "casa:D2": { load: "Pes corporal", progress: "Allarga la pausa de 3 a 5 s. Després, fes-lo amb els genolls aixecats 2 cm de terra." },
+  "casa:D3": { load: "Goma", progress: "Allarga la pausa (2 → 5 s). Després, separa't més de la porta." },
+  "casa:D4": { load: "Pes corporal", progress: "+5 s per setmana fins a 45 s. Després, aixeca la cama de dalt." },
+  "casa:D5": { load: "Pedra de 10 kg", progress: "+10 s per setmana fins a 60 s. Després, pedra dins la motxilla amb més pes, agafada per una nansa." },
+  "casa:D6": { load: "Pes corporal", progress: "Peus més junts (costa més). Després, 12 per costat." },
+  "casa:D7": { load: "Pes corporal, mig recorregut", progress: "De 6 a 10 repeticions. Després, avança una mica més sense que l'esquena s'enfonsi." },
   // Només goma
   "goma:B1": { load: "Pes corporal (o motxilla amb aigua)", progress: "Quan facis 3 × 15 per cama, baixa en 4 segons." },
   "goma:B2": { load: "Pes corporal", progress: "Esglaó més alt." },
