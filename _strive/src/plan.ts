@@ -223,17 +223,3 @@ export const HOME: Record<"A" | "B" | "C", GymVersion[]> = {
 export function versionsOf(s: GymSession): GymVersion[] {
   return [{ key: "gimnas", label: "Gimnàs", minutes: s.minutes, material: "Gimnàs", warmup: s.warmup, exercises: s.exercises }, ...HOME[s.key]];
 }
-
-/** Rest in seconds from texts like "90 s", "2-3 min" or "60-90 s" (ranges take the middle). */
-export function restSeconds(rest: string): number {
-  const m = rest.match(/(\d+)(?:\s*-\s*(\d+))?\s*(min|s)/);
-  if (!m) return 60;
-  const v = m[2] ? (Number(m[1]) + Number(m[2])) / 2 : Number(m[1]);
-  return Math.round(m[3] === "min" ? v * 60 : v);
-}
-
-/** Number of sets from texts like "3 × 8 per cama". */
-export function setCount(sets: string): number {
-  const m = sets.match(/^(\d+)/);
-  return m ? Number(m[1]) : 3;
-}
