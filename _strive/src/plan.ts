@@ -57,7 +57,7 @@ export interface Exercise {
 }
 
 export interface GymSession {
-  key: "A" | "B" | "C" | "D";
+  key: "A" | "B" | "C";
   name: string;
   minutes: number;
   color: string;
@@ -65,18 +65,18 @@ export interface GymSession {
   warmup: string;
   effort: string;
   optional?: boolean;
-  /** Only done at home: no gym version. */
-  homeOnly?: boolean;
   exercises: Exercise[];
 }
+
+const yt = (q: string) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
 
 export const GYM: GymSession[] = [
   {
     key: "A",
-    name: "Cames fortes",
-    minutes: 55,
+    name: "Cames fortes i pit",
+    minutes: 75,
     color: "#E8FF00",
-    when: "Cames i bessons forts per a les pujades i perquè no es carreguin. El dia de la qualitat o l'endemà. Mai el dia abans de la tirada llarga.",
+    when: "Cames i bessons forts per a les pujades i perquè no es carreguin, i pit per marcar-lo. El dia de la qualitat o l'endemà. Mai el dia abans de la tirada llarga.",
     warmup: "5 min de bici suau, 10 esquats sense pes i 10 elevacions de bessons.",
     effort: "Acaba cada tanda pensant que encara n'hauries pogut fer 2 o 3 més. Mai fins a no poder més.",
     exercises: [
@@ -84,8 +84,10 @@ export const GYM: GymSession[] = [
       { id: "A2", name: "Esquat búlgar", sets: "3 × 8 per cama", rest: "90 s", how: "Recolza l'empenya del peu de darrere en un banc i fes un pas llarg endavant. Baixa el genoll de darrere cap a terra, amb el tronc dret, i torna a pujar empenyent amb la cama de davant.", video: "https://musclewiki.com/exercise/dumbbell-bulgarian-split-squat" },
       { id: "A3", name: "Bessons dempeus, a una cama", sets: "3 × 10-12 per cama", rest: "60 s", how: "Posa't amb la punta d'un peu a la vora d'un esglaó i una manuella a la mà del mateix costat. Baixa el taló per sota de l'esglaó i puja de puntetes tan amunt com puguis. Baixa a poc a poc.", video: "https://musclewiki.com/exercise/dumbbell-single-leg-calf-raise" },
       { id: "A4", name: "Bessons asseguts", sets: "3 × 15", rest: "60 s", how: "Seu amb les puntes dels peus sobre un disc i un pes sobre els genolls. Puja i baixa els talons. Treballa la part baixa del bessó, la que pateix més en una ultra.", video: "https://musclewiki.com/exercise/dumbbell-seated-calf-raise" },
-      { id: "A5", name: "Pallof press", sets: "3 × 10 per costat", rest: "45 s", how: "Lliga una goma o una politja a l'altura del pit, a un costat teu. Agafa-la amb les dues mans davant del pit i estira els braços endavant sense deixar que el tronc giri. Aguanta 2 segons i torna.", video: "https://musclewiki.com/exercise/band-pallof-press" },
-      { id: "A6", name: "Planxa Copenhaguen", sets: "2 × 20-30 s per costat", rest: "45 s", how: "Fes una planxa de costat amb el colze a terra i el peu de dalt recolzat en un banc. Si costa massa, recolza-hi el genoll en lloc del peu.", video: "https://library.theprehabguys.com/vimeo-video/copenhagen-plank/" },
+      { id: "A5", name: "Press de banca amb manuelles", sets: "3 × 6-10", rest: "2 min", how: "Estirat al banc, amb els peus a terra i una manuella a cada mà a l'altura del pit. Puja-les fins a estirar els braços i baixa-les a poc a poc, sentint com s'obre el pit.", video: "https://musclewiki.com/exercise/dumbbell-bench-press" },
+      { id: "A6", name: "Fons a les paral·leles", sets: "3 × 8-12", rest: "90 s", how: "Aguanta't amb els braços estirats entre dues barres. Baixa el cos doblegant els colzes fins que els braços quedin a 90° i torna a pujar. Amb el cos recte treballes el tríceps. Si encara no en surts, fes press francès: estirat al banc, baixa una manuella cap al front i torna-la a pujar.", video: "https://musclewiki.com/exercise/parralel-bar-dips" },
+      { id: "A7", name: "Pallof press", sets: "3 × 10 per costat", rest: "45 s", how: "Lliga una goma o una politja a l'altura del pit, a un costat teu. Agafa-la amb les dues mans davant del pit i estira els braços endavant sense deixar que el tronc giri. Aguanta 2 segons i torna.", video: "https://musclewiki.com/exercise/band-pallof-press" },
+      { id: "A8", name: "Planxa Copenhaguen", sets: "2 × 20-30 s per costat", rest: "45 s", how: "Fes una planxa de costat amb el colze a terra i el peu de dalt recolzat en un banc. Si costa massa, recolza-hi el genoll en lloc del peu.", video: "https://library.theprehabguys.com/vimeo-video/copenhagen-plank/" },
     ],
   },
   {
@@ -108,39 +110,24 @@ export const GYM: GymSession[] = [
   },
   {
     key: "C",
-    name: "Pit i braços",
-    minutes: 40,
-    color: "#4a90d9",
-    optional: true,
-    when: "Per marcar pit, bíceps i tríceps. Opcional: només les setmanes que hi càpiga sense treure temps de la carrera ni de les sessions A i B. Setmanes 13-15 i d'afinament, salta-la si vas just.",
-    warmup: "Rotacions d'espatlles, 10 flexions suaus i 1 tanda lleugera del primer exercici.",
-    effort: "Acaba cada tanda pensant que encara n'hauries pogut fer 1 o 2 més. Quan arribis al màxim de repeticions a totes les tandes, puja el pes.",
-    exercises: [
-      { id: "C1", name: "Press de banca amb manuelles", sets: "4 × 6-10", rest: "2 min", how: "Estirat al banc, amb els peus a terra i una manuella a cada mà a l'altura del pit. Puja-les fins a estirar els braços i baixa-les a poc a poc, sentint com s'obre el pit.", video: "https://musclewiki.com/exercise/dumbbell-bench-press" },
-      { id: "C2", name: "Press inclinat amb manuelles", sets: "3 × 8-12", rest: "90 s", how: "El mateix que el C1, però amb el respatller del banc inclinat uns 30°. Treballa la part alta del pit.", video: "https://musclewiki.com/exercise/dumbbell-incline-bench-press" },
-      { id: "C3", name: "Fons a les paral·leles", sets: "3 × 8-12", rest: "90 s", how: "Aguanta't amb els braços estirats entre dues barres. Baixa el cos doblegant els colzes fins que els braços quedin a 90° i torna a pujar. Amb el cos recte treballes el tríceps. Si encara no en surts, fes press francès: estirat al banc, baixa una manuella cap al front i torna-la a pujar.", video: "https://musclewiki.com/exercise/parralel-bar-dips" },
-      { id: "C4", name: "Curl de bíceps", sets: "3 × 8-12", rest: "60 s", how: "Dret, amb una manuella a cada mà i els colzes enganxats al cos. Puja les manuelles doblegant els colzes i baixa-les a poc a poc, sense balancejar el cos.", video: "https://musclewiki.com/exercise/dumbbell-curl" },
-      { id: "C5", name: "Rem amb manuella", sets: "3 × 8-10 per braç", rest: "60 s", how: "Recolza un genoll i la mà del mateix costat en un banc, amb l'esquena plana. Amb l'altra mà, estira la manuella cap a la cintura i baixa-la. Equilibra el pit amb l'esquena.", video: "https://musclewiki.com/exercise/dumbbell-kneeling-single-arm-row" },
-    ],
-  },
-  {
-    key: "D",
-    name: "Core a casa",
-    minutes: 25,
+    name: "Core i braços",
+    minutes: 45,
     color: "#ff9f43",
     optional: true,
-    homeOnly: true,
-    when: "Un tronc fort aguanta la postura amb la motxilla, a les baixades i quan arriba la fatiga. Qualsevol dia, també el dia abans de la tirada llarga, perquè no cansa les cames. Opcional: 1-2 cops per setmana, millor en dies sense A ni C (que ja porten core).",
+    when: "Un tronc fort aguanta la postura amb la motxilla, a les baixades i quan arriba la fatiga; els braços, per marcar bíceps i tríceps i per als bastons. Qualsevol dia, també el dia abans de la tirada llarga, perquè no cansa les cames.",
     warmup: "Gat-vaca a quatre grapes (10 vegades), 10 rotacions de tronc de peu i 20 s de planxa fàcil.",
-    effort: "Qualitat abans que quantitat: l'esquena no s'ha d'enfonsar mai. Si la tècnica s'espatlla, atura la sèrie.",
+    effort: "Core: qualitat abans que quantitat, l'esquena no s'ha d'enfonsar mai. Braços: acaba cada sèrie amb 1-2 repeticions de marge.",
     exercises: [
-      { id: "D1", name: "Dead bug", sets: "3 × 10 per costat", rest: "45 s", how: "D'esquena, braços cap al sostre i genolls a 90°. Baixa alhora un braç enrere i la cama contrària endavant, sense que la part baixa de l'esquena se separi de terra.", video: "https://musclewiki.com/exercise/dead-bug" },
-      { id: "D2", name: "Bird dog", sets: "3 × 8 per costat", rest: "45 s", how: "A quatre grapes. Estira el braç d'un costat i la cama de l'altre, aguanta 3 segons i torna. El maluc no ha de girar ni caure.", video: "https://www.onepeloton.com/blog/bird-dog-exercise" },
-      { id: "D3", name: "Pallof amb goma", sets: "3 × 10 per costat", rest: "45 s", how: "Goma al pom d'una porta, a l'altura del pit, de costat. Estira els braços endavant i aguanta 2 segons sense deixar que el cos giri.", video: "https://barbend.com/pallof-press" },
-      { id: "D4", name: "Planxa lateral", sets: "3 × 30 s per costat", rest: "45 s", how: "Recolzat sobre un avantbraç, cos recte de cap a peus. Els malucs no han de caure.", video: "https://www.youtube.com/results?search_query=side%20plank" },
-      { id: "D5", name: "Passejada amb la pedra a una mà", sets: "3 × 40 s per costat", rest: "45 s", how: "Agafa la pedra amb una mà (amb una tovallola) i camina pel passadís ben dret, sense inclinar-te cap a la pedra. És el que fa el tronc quan portes la motxilla carregada d'un costat.", video: "https://www.youtube.com/results?search_query=suitcase%20carry" },
-      { id: "D6", name: "Planxa amb tocs d'espatlla", sets: "3 × 10 per costat", rest: "45 s", how: "Planxa amb els braços estirats i els peus una mica separats. Toca't l'espatlla contrària amb una mà i després amb l'altra, sense que el maluc es mogui.", video: "https://www.youtube.com/results?search_query=plank%20shoulder%20taps" },
-      { id: "D7", name: "Roda abdominal de genolls", sets: "3 × 6-8", rest: "60 s", how: "De genolls sobre una tovallola. Avança només fins on l'esquena no s'enfonsi i torna. Si notes la lumbar, salta-la.", video: "https://www.puregym.com/exercises/abs/ab-wheel-rollouts/" },
+      { id: "C1", name: "Dead bug", sets: "3 × 10 per costat", rest: "45 s", how: "D'esquena, braços cap al sostre i genolls a 90°. Baixa alhora un braç enrere i la cama contrària endavant, sense que la part baixa de l'esquena se separi de terra.", video: "https://musclewiki.com/exercise/dead-bug" },
+      { id: "C2", name: "Bird dog", sets: "3 × 8 per costat", rest: "45 s", how: "A quatre grapes. Estira el braç d'un costat i la cama de l'altre, aguanta 3 segons i torna. El maluc no ha de girar ni caure.", video: "https://www.onepeloton.com/blog/bird-dog-exercise" },
+      { id: "C3", name: "Pallof press", sets: "3 × 10 per costat", rest: "45 s", how: "Politja o goma a l'altura del pit, de costat. Estira els braços endavant i aguanta 2 segons sense deixar que el cos giri.", video: "https://barbend.com/pallof-press" },
+      { id: "C4", name: "Planxa lateral", sets: "3 × 30 s per costat", rest: "45 s", how: "Recolzat sobre un avantbraç, cos recte de cap a peus. Els malucs no han de caure.", video: "https://www.youtube.com/results?search_query=side%20plank" },
+      { id: "C5", name: "Passejada amb pes a una mà", sets: "3 × 40 s per costat", rest: "45 s", how: "Agafa una manuella o kettlebell pesada amb una mà i camina ben dret, sense inclinar-te cap a la pedra. És el que fa el tronc quan portes la motxilla carregada d'un costat.", video: "https://www.youtube.com/results?search_query=suitcase%20carry" },
+      { id: "C6", name: "Planxa amb tocs d'espatlla", sets: "3 × 10 per costat", rest: "45 s", how: "Planxa amb els braços estirats i els peus una mica separats. Toca't l'espatlla contrària amb una mà i després amb l'altra, sense que el maluc es mogui.", video: "https://www.youtube.com/results?search_query=plank%20shoulder%20taps" },
+      { id: "C7", name: "Roda abdominal de genolls", sets: "3 × 6-8", rest: "60 s", how: "De genolls sobre una tovallola. Avança només fins on l'esquena no s'enfonsi i torna. Si notes la lumbar, salta-la.", video: "https://www.puregym.com/exercises/abs/ab-wheel-rollouts/" },
+      { id: "C8", name: "Curl de bíceps", sets: "3 × 8-12", rest: "60 s", how: "Dret, amb una manuella a cada mà i els colzes enganxats al cos. Puja les manuelles doblegant els colzes i baixa-les a poc a poc, sense balancejar el cos.", video: "https://musclewiki.com/exercise/dumbbell-curl" },
+      { id: "C9", name: "Rem amb manuella", sets: "3 × 8-10 per braç", rest: "60 s", how: "Recolza un genoll i la mà del mateix costat en un banc, amb l'esquena plana. Amb l'altra mà, estira la manuella cap a la cintura i baixa-la. Equilibra el pit amb l'esquena.", video: "https://musclewiki.com/exercise/dumbbell-kneeling-single-arm-row" },
+      { id: "C10", name: "Extensió de tríceps a la politja", sets: "3 × 10-12", rest: "60 s", how: "Dret davant de la politja alta, amb una corda o barra. Colzes enganxats al cos: estira els braços cap avall i torna a poc a poc.", video: yt("tricep rope pushdown") },
     ],
   },
 ];
@@ -161,27 +148,27 @@ export interface GymVersion {
   exercises: Exercise[];
 }
 
-const yt = (q: string) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
 const WARM_LEGS = "20 esquats sense pes, 10 gambades per cama i 20 puntetes.";
 
 /** Home versions of each session. Extra load: a 10 kg stone and a backpack with books or water bottles. */
-export const HOME: Record<"A" | "B" | "C" | "D", GymVersion[]> = {
-  D: [],
+export const HOME: Record<"A" | "B" | "C", GymVersion[]> = {
   A: [
     {
       key: "casa",
       label: "Casa",
-      minutes: 40,
-      material: "Pedra de 10 kg, motxilla amb pes (8-15 kg), esglaó, sofà, goma i roda abdominal",
+      minutes: 55,
+      material: "Pedra de 10 kg, motxilla amb pes (8-15 kg), esglaó, sofà, goma i roda abdominal i una cadira contra la paret",
       warmup: WARM_LEGS,
       exercises: [
         { id: "A1", name: "Esquat búlgar amb motxilla i pedra", sets: "3 × 8-10 per cama", rest: "90 s", how: "Motxilla a l'esquena i pedra davant del pit. Peu del darrere sobre el sofà. Baixa doblegant la cama del davant i torna a pujar empenyent amb aquesta cama.", video: yt("bulgarian split squat") },
         { id: "A2", name: "Pes mort amb motxilla i pedra", sets: "4 × 8", rest: "90 s", how: "Motxilla posada i la pedra sobre un llibre gruixut, entre els peus. Cul enrere amb l'esquena recta, agafa la pedra i aixeca't empenyent el terra. Si és fàcil, fes-lo a una cama.", video: yt("backpack deadlift at home") },
         { id: "A3", name: "Bessons a una cama, genoll estirat", sets: "3 × 12 per cama", rest: "60 s", how: "Punta del peu a la vora d'un esglaó, mà a la paret. Baixa el taló en 3 segons i puja ben amunt. La baixada lenta és la que protegeix els bessons.", video: yt("single leg calf raise on step") },
         { id: "A4", name: "Soli a una cama, genoll flexionat", sets: "3 × 15-20 per cama", rest: "60 s", how: "Igual que l'anterior, però amb el genoll una mica doblegat tota l'estona i la pedra a la mà del mateix costat. Treballa la part baixa del bessó.", video: yt("bent knee calf raise soleus") },
-        { id: "A5", name: "Pallof amb goma", sets: "3 × 10 per costat", rest: "45 s", how: "Goma lligada al pom d'una porta, a l'altura del pit, de costat. Estira els braços endavant i aguanta 2 segons sense deixar que el cos giri.", video: "https://barbend.com/pallof-press" },
-        { id: "A6", name: "Planxa Copenhaguen", sets: "3 × 20 s per costat", rest: "45 s", how: "Planxa de costat amb la cama de dalt recolzada al sofà, pel turmell (o pel genoll, més fàcil). Cos recte.", video: yt("copenhagen plank") },
-        { id: "A7", name: "Roda abdominal de genolls", sets: "3 × 6-8", rest: "60 s", how: "De genolls sobre una tovallola. Avança només fins on l'esquena no s'enfonsi i torna. Si notes la lumbar, canvia-la per dead bug.", video: "https://www.puregym.com/exercises/abs/ab-wheel-rollouts/" },
+        { id: "A5", name: "Flexions", sets: "3 × 10-15", rest: "60-90 s", how: "Mans a l'amplada de les espatlles i cos recte. Baixa el pit fins a prop de terra. Si en fas més de 15 fàcilment, posa't la motxilla.", video: "https://musclewiki.com/exercise/push-up" },
+        { id: "A6", name: "Fons de tríceps en una cadira", sets: "3 × 10-12", rest: "60 s", how: "Cadira contra la paret, mans a la vora darrere teu. Baixa doblegant els colzes, sense baixar gaire (carrega l'espatlla), i puja.", video: yt("chair tricep dips") },
+        { id: "A7", name: "Pallof amb goma", sets: "3 × 10 per costat", rest: "45 s", how: "Goma lligada al pom d'una porta, a l'altura del pit, de costat. Estira els braços endavant i aguanta 2 segons sense deixar que el cos giri.", video: "https://barbend.com/pallof-press" },
+        { id: "A8", name: "Planxa Copenhaguen", sets: "3 × 20 s per costat", rest: "45 s", how: "Planxa de costat amb la cama de dalt recolzada al sofà, pel turmell (o pel genoll, més fàcil). Cos recte.", video: yt("copenhagen plank") },
+        { id: "A9", name: "Roda abdominal de genolls", sets: "3 × 6-8", rest: "60 s", how: "De genolls sobre una tovallola. Avança només fins on l'esquena no s'enfonsi i torna. Si notes la lumbar, canvia-la per dead bug.", video: "https://www.puregym.com/exercises/abs/ab-wheel-rollouts/" },
       ],
     },
   ],
@@ -225,18 +212,20 @@ export const HOME: Record<"A" | "B" | "C" | "D", GymVersion[]> = {
     {
       key: "casa",
       label: "Casa",
-      minutes: 35,
-      material: "Motxilla, pedra de 10 kg, sofà, cadira contra la paret, goma i roda abdominal",
-      warmup: "Cercles amb els braços endavant i enrere i 10 flexions fàcils amb els genolls a terra.",
+      minutes: 40,
+      material: "Goma, roda abdominal, pedra de 10 kg, motxilla i una tovallola",
+      warmup: "Gat-vaca a quatre grapes (10 vegades), 10 rotacions de tronc de peu i 20 s de planxa fàcil.",
       exercises: [
-        { id: "C1", name: "Flexions", sets: "4 × 10-15", rest: "60-90 s", how: "Mans a l'amplada de les espatlles i cos recte. Baixa el pit fins a prop de terra. Si en fas més de 15 fàcilment, posa't la motxilla.", video: "https://musclewiki.com/exercise/push-up" },
-        { id: "C2", name: "Flexions amb els peus al sofà", sets: "3 × 8-12", rest: "60-90 s", how: "Peus sobre el sofà i mans a terra. Treballen la part alta del pit.", video: yt("decline push up") },
-        { id: "C3", name: "Fons de tríceps en una cadira", sets: "3 × 10-12", rest: "60 s", how: "Cadira contra la paret, mans a la vora darrere teu. Baixa doblegant els colzes, sense baixar gaire (carrega l'espatlla), i puja.", video: yt("chair tricep dips") },
-        { id: "C4", name: "Curl de bíceps amb goma", sets: "3 × 12-15", rest: "60 s", how: "Trepitja la goma i porta les mans a les espatlles amb els colzes enganxats al cos.", video: "https://musclewiki.com/exercise/band-curl" },
-        { id: "C5", name: "Rem a una mà amb la pedra", sets: "3 × 10 per braç", rest: "60 s", how: "Una mà i un genoll al sofà, esquena plana. Amb l'altra mà, estira la pedra cap al maluc.", video: yt("one arm dumbbell row") },
-        { id: "C6", name: "Extensió de tríceps amb goma", sets: "3 × 12", rest: "60 s", how: "Trepitja la goma, passa-la per darrere del cap i estira els braços cap amunt.", video: "https://musclewiki.com/exercise/band-overhead-tricep-extension" },
-        { id: "C7", name: "Roda abdominal de genolls", sets: "3 × 8", rest: "60 s", how: "De genolls. Avança fins on l'esquena no s'enfonsi i torna.", video: "https://www.puregym.com/exercises/abs/ab-wheel-rollouts/" },
-        { id: "C8", name: "Planxa lateral", sets: "2 × 30 s per costat", rest: "45 s", how: "Recolzat sobre un avantbraç, cos recte de cap a peus.", video: yt("side plank") },
+        { id: "C1", name: "Dead bug", sets: "3 × 10 per costat", rest: "45 s", how: "D'esquena, braços cap al sostre i genolls a 90°. Baixa alhora un braç enrere i la cama contrària endavant, sense que la part baixa de l'esquena se separi de terra.", video: "https://musclewiki.com/exercise/dead-bug" },
+        { id: "C2", name: "Bird dog", sets: "3 × 8 per costat", rest: "45 s", how: "A quatre grapes. Estira el braç d'un costat i la cama de l'altre, aguanta 3 segons i torna. El maluc no ha de girar ni caure.", video: "https://www.onepeloton.com/blog/bird-dog-exercise" },
+        { id: "C3", name: "Pallof amb goma", sets: "3 × 10 per costat", rest: "45 s", how: "Goma al pom d'una porta, a l'altura del pit, de costat. Estira els braços endavant i aguanta 2 segons sense deixar que el cos giri.", video: "https://barbend.com/pallof-press" },
+        { id: "C4", name: "Planxa lateral", sets: "3 × 30 s per costat", rest: "45 s", how: "Recolzat sobre un avantbraç, cos recte de cap a peus. Els malucs no han de caure.", video: "https://www.youtube.com/results?search_query=side%20plank" },
+        { id: "C5", name: "Passejada amb la pedra a una mà", sets: "3 × 40 s per costat", rest: "45 s", how: "Agafa la pedra amb una mà (amb una tovallola) i camina pel passadís ben dret, sense inclinar-te cap a la pedra. És el que fa el tronc quan portes la motxilla carregada d'un costat.", video: "https://www.youtube.com/results?search_query=suitcase%20carry" },
+        { id: "C6", name: "Planxa amb tocs d'espatlla", sets: "3 × 10 per costat", rest: "45 s", how: "Planxa amb els braços estirats i els peus una mica separats. Toca't l'espatlla contrària amb una mà i després amb l'altra, sense que el maluc es mogui.", video: "https://www.youtube.com/results?search_query=plank%20shoulder%20taps" },
+        { id: "C7", name: "Roda abdominal de genolls", sets: "3 × 6-8", rest: "60 s", how: "De genolls sobre una tovallola. Avança només fins on l'esquena no s'enfonsi i torna. Si notes la lumbar, salta-la.", video: "https://www.puregym.com/exercises/abs/ab-wheel-rollouts/" },
+        { id: "C8", name: "Curl de bíceps amb goma", sets: "3 × 12-15", rest: "60 s", how: "Trepitja la goma i porta les mans a les espatlles amb els colzes enganxats al cos.", video: "https://musclewiki.com/exercise/band-curl" },
+        { id: "C9", name: "Rem a una mà amb la pedra", sets: "3 × 10 per braç", rest: "60 s", how: "Una mà i un genoll al sofà, esquena plana. Amb l'altra mà, estira la pedra cap al maluc.", video: yt("one arm dumbbell row") },
+        { id: "C10", name: "Extensió de tríceps amb goma", sets: "3 × 12", rest: "60 s", how: "Trepitja la goma, passa-la per darrere del cap i estira els braços cap amunt.", video: "https://musclewiki.com/exercise/band-overhead-tricep-extension" },
       ],
     },
   ],
@@ -244,7 +233,6 @@ export const HOME: Record<"A" | "B" | "C" | "D", GymVersion[]> = {
 
 /** Gym version first, then the home ones. */
 export function versionsOf(s: GymSession): GymVersion[] {
-  if (s.homeOnly) return [{ key: "casa", label: "Casa", minutes: s.minutes, material: "Goma, roda abdominal, pedra de 10 kg i una tovallola", warmup: s.warmup, exercises: s.exercises }];
   return [{ key: "gimnas", label: "Gimnàs", minutes: s.minutes, material: "Gimnàs", warmup: s.warmup, exercises: s.exercises }, ...HOME[s.key]];
 }
 
@@ -259,8 +247,10 @@ export const LOADS: Record<string, { load: string; progress: string }> = {
   "gimnas:A2": { load: "2 manuelles de 6-8 kg", progress: "Comença a 8 repeticions. Quan facis 3 × 10 per cama, +2 kg a cada mà i torna a 8." },
   "gimnas:A3": { load: "1 manuella de 10 kg", progress: "Quan facis 3 × 12 per cama, +2 kg." },
   "gimnas:A4": { load: "20-30 kg sobre els genolls", progress: "Quan facis 3 × 20, +5 kg i torna a 15." },
-  "gimnas:A5": { load: "Goma mitjana o politja a 5-10 kg", progress: "Primer allarga la pausa (2 → 5 s). Després, separa't més o puja el pes." },
-  "gimnas:A6": { load: "Pes corporal, amb el genoll recolzat", progress: "+5 s per setmana. Quan facis 30 s, passa a recolzar-hi el peu i torna a 20 s." },
+  "gimnas:A5": { load: "2 manuelles de 14-16 kg", progress: "Comença a 6-8 repeticions. Quan facis 3 × 10, +2 kg a cada mà." },
+  "gimnas:A6": { load: "Pes corporal", progress: "Quan facis 3 × 12, afegeix 2,5-5 kg amb un cinturó. Si no en surten 8, amb assistència." },
+  "gimnas:A7": { load: "Goma mitjana o politja a 5-10 kg", progress: "Primer allarga la pausa (2 → 5 s). Després, separa't més o puja el pes." },
+  "gimnas:A8": { load: "Pes corporal, amb el genoll recolzat", progress: "+5 s per setmana. Quan facis 30 s, passa a recolzar-hi el peu i torna a 20 s." },
   "gimnas:B1": { load: "2 manuelles de 6-8 kg", progress: "Quan facis 3 × 10 per cama, +2 kg a cada mà i torna a 8." },
   "gimnas:B2": { load: "Pes corporal", progress: "Primer, calaix més alt. Després, una manuella de 4-6 kg. Mantén sempre els 4 segons de baixada." },
   "gimnas:B3": { load: "1 manuella de 10-12 kg", progress: "Quan facis 3 × 10 per cama, +2 kg i torna a 8." },
@@ -268,19 +258,26 @@ export const LOADS: Record<string, { load: string; progress: string }> = {
   "gimnas:B5": { load: "Pes corporal (o rem amb 14-16 kg)", progress: "Quan facis 3 × 10, afegeix 2,5 kg amb un cinturó. Si no en surten 6, fes-les amb goma d'assistència." },
   "gimnas:B6": { load: "Pes corporal", progress: "De 8 a 12 per costat. Després, aguanta 3 s a baix." },
   "gimnas:B7": { load: "Pes corporal", progress: "Quan facis 3 × 15, peus elevats o una motxilla." },
-  "gimnas:C1": { load: "2 manuelles de 14-16 kg", progress: "Comença a 6-8 repeticions. Quan facis 4 × 10, +2 kg a cada mà." },
-  "gimnas:C2": { load: "2 manuelles de 12 kg", progress: "Quan facis 3 × 12, +2 kg." },
-  "gimnas:C3": { load: "Pes corporal", progress: "Quan facis 3 × 12, afegeix 2,5-5 kg amb un cinturó. Si no en surten 8, amb assistència." },
-  "gimnas:C4": { load: "2 manuelles de 8-10 kg", progress: "Quan facis 3 × 12, +2 kg i torna a 8." },
-  "gimnas:C5": { load: "1 manuella de 16-18 kg", progress: "Quan facis 3 × 10 per braç, +2 kg." },
+  "gimnas:C1": { load: "Pes corporal", progress: "De 10 a 12 per costat. Després, aguanta 3 s a baix o agafa la pedra amb les mans." },
+  "gimnas:C2": { load: "Pes corporal", progress: "Allarga la pausa de 3 a 5 s. Després, fes-lo amb els genolls aixecats 2 cm de terra." },
+  "gimnas:C3": { load: "Goma mitjana o politja a 5-10 kg", progress: "Allarga la pausa (2 → 5 s). Després, separa't més o puja el pes." },
+  "gimnas:C4": { load: "Pes corporal", progress: "+5 s per setmana fins a 45 s. Després, aixeca la cama de dalt." },
+  "gimnas:C5": { load: "Manuella o kettlebell de 16-20 kg", progress: "+10 s per setmana fins a 60 s. Després, +4 kg i torna a 40 s." },
+  "gimnas:C6": { load: "Pes corporal", progress: "Peus més junts (costa més). Després, 12 per costat." },
+  "gimnas:C7": { load: "Pes corporal, mig recorregut", progress: "De 6 a 10 repeticions. Després, avança una mica més sense que l'esquena s'enfonsi." },
+  "gimnas:C8": { load: "2 manuelles de 8-10 kg", progress: "Quan facis 3 × 12, +2 kg i torna a 8." },
+  "gimnas:C9": { load: "1 manuella de 16-18 kg", progress: "Quan facis 3 × 10 per braç, +2 kg." },
+  "gimnas:C10": { load: "Politja a 10-15 kg", progress: "Quan facis 3 × 12, +2,5 kg i torna a 10." },
   // Casa (pedra de 10 kg + motxilla)
   "casa:A1": { load: "Pedra 10 kg + motxilla de 6-8 kg", progress: "Quan facis 3 × 10 per cama, +2 kg a la motxilla (fins a 15). Al màxim, baixa en 3 segons." },
   "casa:A2": { load: "Pedra 10 kg + motxilla de 8-10 kg", progress: "Quan facis 4 × 10, +2 kg a la motxilla. Quan ja no en puguis posar més, passa'l a una cama." },
   "casa:A3": { load: "Pes corporal", progress: "Quan facis 3 × 15, agafa la pedra amb la mà del mateix costat." },
   "casa:A4": { load: "Pedra de 10 kg a la mà", progress: "Quan facis 3 × 20, posa't també la motxilla." },
-  "casa:A5": { load: "Goma", progress: "Allarga la pausa (2 → 5 s) i després separa't més de la porta." },
-  "casa:A6": { load: "Pes corporal, amb el genoll", progress: "+5 s per setmana. A 30 s, passa al turmell i torna a 20 s." },
-  "casa:A7": { load: "Pes corporal, mig recorregut", progress: "Primer, de 6 a 10 repeticions. Després, avança una mica més, sempre sense que l'esquena s'enfonsi." },
+  "casa:A5": { load: "Pes corporal", progress: "Quan facis 4 × 15, posa't la motxilla (6-8 kg) i torna a 10." },
+  "casa:A6": { load: "Pes corporal, cames doblegades", progress: "Quan facis 3 × 12, estira les cames." },
+  "casa:A7": { load: "Goma", progress: "Allarga la pausa (2 → 5 s) i després separa't més de la porta." },
+  "casa:A8": { load: "Pes corporal, amb el genoll", progress: "+5 s per setmana. A 30 s, passa al turmell i torna a 20 s." },
+  "casa:A9": { load: "Pes corporal, mig recorregut", progress: "Primer, de 6 a 10 repeticions. Després, avança una mica més, sempre sense que l'esquena s'enfonsi." },
   "casa:B1": { load: "Pedra 10 kg + motxilla de 6-8 kg", progress: "Quan facis 3 × 10 per cama, +2 kg a la motxilla." },
   "casa:B2": { load: "Pes corporal", progress: "Esglaó més alt. Després, la pedra a les mans." },
   "casa:B3": { load: "Pedra de 10 kg", progress: "Quan facis 3 × 12 per cama, posa't també la motxilla." },
@@ -288,22 +285,16 @@ export const LOADS: Record<string, { load: string; progress: string }> = {
   "casa:B5": { load: "Goma", progress: "Quan facis 3 × 15, una goma més dura o separa't més." },
   "casa:B6": { load: "Pes corporal", progress: "De 10 a 12 per costat. Després, aguanta 3 s a baix." },
   "casa:B7": { load: "Pes corporal", progress: "+10 s per setmana fins a 60 s. Després, aixeca un peu." },
-  "casa:C1": { load: "Pes corporal", progress: "Quan facis 4 × 15, posa't la motxilla (6-8 kg) i torna a 10." },
-  "casa:C2": { load: "Pes corporal", progress: "Quan facis 3 × 12, posa't la motxilla." },
-  "casa:C3": { load: "Pes corporal, cames doblegades", progress: "Quan facis 3 × 12, estira les cames." },
-  "casa:C4": { load: "Goma", progress: "Quan facis 3 × 15, una goma més dura o agafa-la més curta." },
-  "casa:C5": { load: "Pedra de 10 kg", progress: "Quan facis 3 × 15 per braç, posa la pedra dins la motxilla amb més pes." },
-  "casa:C6": { load: "Goma", progress: "Quan facis 3 × 15, una goma més dura." },
-  "casa:C7": { load: "Pes corporal", progress: "De 8 a 10. Després, avança una mica més." },
-  "casa:C8": { load: "Pes corporal", progress: "+10 s per setmana fins a 45 s." },
-  // Core a casa (sessió D)
-  "casa:D1": { load: "Pes corporal", progress: "De 10 a 12 per costat. Després, aguanta 3 s a baix o agafa la pedra amb les mans." },
-  "casa:D2": { load: "Pes corporal", progress: "Allarga la pausa de 3 a 5 s. Després, fes-lo amb els genolls aixecats 2 cm de terra." },
-  "casa:D3": { load: "Goma", progress: "Allarga la pausa (2 → 5 s). Després, separa't més de la porta." },
-  "casa:D4": { load: "Pes corporal", progress: "+5 s per setmana fins a 45 s. Després, aixeca la cama de dalt." },
-  "casa:D5": { load: "Pedra de 10 kg", progress: "+10 s per setmana fins a 60 s. Després, pedra dins la motxilla amb més pes, agafada per una nansa." },
-  "casa:D6": { load: "Pes corporal", progress: "Peus més junts (costa més). Després, 12 per costat." },
-  "casa:D7": { load: "Pes corporal, mig recorregut", progress: "De 6 a 10 repeticions. Després, avança una mica més sense que l'esquena s'enfonsi." },
+  "casa:C1": { load: "Pes corporal", progress: "De 10 a 12 per costat. Després, aguanta 3 s a baix o agafa la pedra amb les mans." },
+  "casa:C2": { load: "Pes corporal", progress: "Allarga la pausa de 3 a 5 s. Després, fes-lo amb els genolls aixecats 2 cm de terra." },
+  "casa:C3": { load: "Goma", progress: "Allarga la pausa (2 → 5 s). Després, separa't més de la porta." },
+  "casa:C4": { load: "Pes corporal", progress: "+5 s per setmana fins a 45 s. Després, aixeca la cama de dalt." },
+  "casa:C5": { load: "Pedra de 10 kg", progress: "+10 s per setmana fins a 60 s. Després, pedra dins la motxilla amb més pes, agafada per una nansa." },
+  "casa:C6": { load: "Pes corporal", progress: "Peus més junts (costa més). Després, 12 per costat." },
+  "casa:C7": { load: "Pes corporal, mig recorregut", progress: "De 6 a 10 repeticions. Després, avança una mica més sense que l'esquena s'enfonsi." },
+  "casa:C8": { load: "Goma", progress: "Quan facis 3 × 15, una goma més dura o agafa-la més curta." },
+  "casa:C9": { load: "Pedra de 10 kg", progress: "Quan facis 3 × 15 per braç, posa la pedra dins la motxilla amb més pes." },
+  "casa:C10": { load: "Goma", progress: "Quan facis 3 × 15, una goma més dura." },
   // Només goma
   "goma:B1": { load: "Pes corporal (o motxilla amb aigua)", progress: "Quan facis 3 × 15 per cama, baixa en 4 segons." },
   "goma:B2": { load: "Pes corporal", progress: "Esglaó més alt." },
