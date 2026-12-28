@@ -14,7 +14,7 @@ import {
 } from "../metrics";
 import { bars, line } from "./charts";
 import { bmrMifflin } from "../food";
-import { ADJUST_RULES, GYM, GYM_DAYS, LOADS, PLAN_WEEKS, PRIORITIES, PROGRESSION, versionsOf, type GymSession, type GymVersion, type PlanWeek } from "../plan";
+import { ADJUST_RULES, GYM, GYM_DAYS, GYM_SCHEDULE, LOADS, PLAN_WEEKS, PRIORITIES, PROGRESSION, versionsOf, type GymSession, type GymVersion, type PlanWeek } from "../plan";
 import { heatmap, ring, rings, spark, stackedWeeks, timeline, zoneBar } from "./visuals";
 import type { ViewActivity, ViewData } from "./model";
 
@@ -281,7 +281,7 @@ function upcoming(n: number): Upcoming[] {
       const day = addDays(mon, gd[k]);
       if (i < doneN || day < today || day < PLAN_WEEKS[0].monday) return;
       const s = GYM.find((g) => g.key === k)!;
-      gyms.push({ day, kind: "gym", title: `Força ${k} · ${s.name}${s.optional ? " (opcional)" : ""}`, sub: `${s.minutes} min · ${s.exercises.length} exercicis`, href: `#forca/${k}`, color: s.color });
+      gyms.push({ day, kind: "gym", title: `Força ${k} · ${s.name}${s.optional ? " (opcional)" : ""}`, sub: gymNote(day, k) ?? `${s.minutes} min · ${s.exercises.length} exercicis`, href: `#forca/${k}`, color: s.color });
     });
   }
   return [...runs, ...gyms].sort((a, b) => a.day.localeCompare(b.day) || (a.kind === "gym" ? 1 : -1)).slice(0, n);
@@ -629,7 +629,9 @@ const parseH = (s: string) => {
   return m ? Number(m[1]) + (m[2] ? Number(m[2]) / 60 : 0) : null;
 };
 
-function gymDays(monday: string) {
+function gymDays(monday: string): Record<string, number> {
+  const fixed = GYM_SCHEDULE.filter((g) => g.day >= monday && g.day <= addDays(monday, 6));
+  if (fixed.length) return Object.fromEntries(fixed.map((g) => [g.key, Math.round((Date.parse(g.day) - Date.parse(monday)) / 86_400_000)]));
   const planned = D.planned.filter((p) => p.day >= monday && p.day <= addDays(monday, 6));
   const weekend = planned.filter((p) => p.day >= addDays(monday, 5)).sort((a, b) => (b.duration_min ?? 0) - (a.duration_min ?? 0))[0];
   const longIdx = weekend ? (Date.parse(weekend.day) - Date.parse(monday)) / 86_400_000 : 5;
@@ -637,6 +639,8 @@ function gymDays(monday: string) {
   for (const k of ["A", "B"] as const) if (out[k] === longIdx - 1) out[k] = Math.max(0, out[k] - 1);
   return out;
 }
+
+const gymNote = (day: string, k: string) => GYM_SCHEDULE.find((g) => g.day === day && g.key === k)?.note;
 
 function progressBar(label: string, done: number, target: number | null, unit: string, color = "var(--lime)") {
   const pct = target ? Math.min(100, (done / target) * 100) : 0;
@@ -693,7 +697,7 @@ function viewPlan() {
           const s = GYM.find((g) => g.key === k)!;
           const order = (Object.keys(gd) as ("A" | "B" | "C")[]).sort((a, b) => gd[a] - gd[b] || a.localeCompare(b));
           const ok = order.indexOf(k) < gymDone.length;
-          return `<a class="it gym ${ok ? "ok" : ""}" href="#forca/${k}" style="--g:${s.color}"><span class="gl">${k}</span><span>${esc(s.name)}${s.optional ? " (opcional)" : ""}<small>${s.minutes} min · ${s.exercises.length} exercicis</small></span></a>`;
+          return `<a class="it gym ${ok ? "ok" : ""}" href="#forca/${k}" style="--g:${s.color}"><span class="gl">${k}</span><span>${esc(s.name)}${s.optional ? " (opcional)" : ""}<small>${esc(gymNote(day, k) ?? `${s.minutes} min · ${s.exercises.length} exercicis`)}</small></span></a>`;
         })
         .join("") +
       (gymActs.length && !gymHere.length ? `<div class="it gym ok" style="--g:#7bd88f"><span class="gl">✓</span><span>Força<small>${formatDuration(gymActs[0].duration_s)}</small></span></div>` : "");

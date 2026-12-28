@@ -47,6 +47,17 @@ export const PRIORITIES = [
 /** Suggested day (0 = Monday) for each gym session when the week has a weekend long run. */
 export const GYM_DAYS: Record<"A" | "B" | "C", number> = { A: 0, B: 2, C: 4 };
 
+/**
+ * Gym sessions scheduled for a specific day (from the weekly plan).
+ * A week with entries here uses only these; other weeks use GYM_DAYS.
+ */
+export const GYM_SCHEDULE: { day: string; key: "A" | "B" | "C"; note?: string }[] = [
+  // S3 (28/12 – 3/1), Llívia i Osor, sense gimnàs
+  { day: "2026-12-28", key: "C", note: "Només els braços · Casa (~15 min)" },
+  { day: "2026-12-29", key: "A", note: "Casa · a la tarda, després de la qualitat (~55 min)" },
+  { day: "2026-12-31", key: "B", note: "Només goma (~35 min), 48 h després de la A" },
+];
+
 export interface Exercise {
   id: string;
   name: string;
