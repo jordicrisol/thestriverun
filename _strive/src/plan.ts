@@ -56,6 +56,7 @@ export const GYM_SCHEDULE: { day: string; key: "A" | "B" | "C"; note?: string }[
   { day: "2026-12-28", key: "C", note: "Només els braços · Casa (~15 min)" },
   { day: "2026-12-29", key: "A", note: "Casa · a la tarda, després de la qualitat (~55 min)" },
   { day: "2026-12-30", key: "B", note: "Només goma (~35 min), suau: l'endemà de la A. Sense la sortida opcional" },
+  { day: "2027-01-02", key: "C", note: "Només el core · Casa (~20 min). Res de cames: demà tirada llarga" },
 ];
 
 export interface Exercise {

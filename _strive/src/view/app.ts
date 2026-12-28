@@ -280,8 +280,8 @@ function upcoming(n: number): Upcoming[] {
     order.forEach((k, i) => {
       const day = addDays(mon, gd[k]);
       if (i < doneN || day < today || day < PLAN_WEEKS[0].monday) return;
-      const s = GYM.find((g) => g.key === k)!;
-      gyms.push({ day, kind: "gym", title: `Força ${k} · ${s.name}${s.optional ? " (opcional)" : ""}`, sub: gymNote(day, k) ?? `${s.minutes} min · ${s.exercises.length} exercicis`, href: `#forca/${k}`, color: s.color });
+      const s = GYM.find((g) => g.key === k[0])!;
+      gyms.push({ day, kind: "gym", title: `Força ${k[0]} · ${s.name}${s.optional ? " (opcional)" : ""}`, sub: gymNote(day, k) ?? `${s.minutes} min · ${s.exercises.length} exercicis`, href: `#forca/${k[0]}`, color: s.color });
     });
   }
   return [...runs, ...gyms].sort((a, b) => a.day.localeCompare(b.day) || (a.kind === "gym" ? 1 : -1)).slice(0, n);
@@ -631,7 +631,16 @@ const parseH = (s: string) => {
 
 function gymDays(monday: string): Record<string, number> {
   const fixed = GYM_SCHEDULE.filter((g) => g.day >= monday && g.day <= addDays(monday, 6));
-  if (fixed.length) return Object.fromEntries(fixed.map((g) => [g.key, Math.round((Date.parse(g.day) - Date.parse(monday)) / 86_400_000)]));
+  // Keys are "A", "B", "C"; a second session of the same kind in a week is "C2" (first letter = session).
+  if (fixed.length) {
+    const out: Record<string, number> = {};
+    for (const g of fixed) {
+      let k: string = g.key;
+      for (let n = 2; k in out; n++) k = `${g.key}${n}`;
+      out[k] = Math.round((Date.parse(g.day) - Date.parse(monday)) / 86_400_000);
+    }
+    return out;
+  }
   const planned = D.planned.filter((p) => p.day >= monday && p.day <= addDays(monday, 6));
   const weekend = planned.filter((p) => p.day >= addDays(monday, 5)).sort((a, b) => (b.duration_min ?? 0) - (a.duration_min ?? 0))[0];
   const longIdx = weekend ? (Date.parse(weekend.day) - Date.parse(monday)) / 86_400_000 : 5;
@@ -640,7 +649,7 @@ function gymDays(monday: string): Record<string, number> {
   return out;
 }
 
-const gymNote = (day: string, k: string) => GYM_SCHEDULE.find((g) => g.day === day && g.key === k)?.note;
+const gymNote = (day: string, k: string) => GYM_SCHEDULE.find((g) => g.day === day && g.key === k[0])?.note;
 
 function progressBar(label: string, done: number, target: number | null, unit: string, color = "var(--lime)") {
   const pct = target ? Math.min(100, (done / target) * 100) : 0;
@@ -694,10 +703,10 @@ function viewPlan() {
       (planned.length ? "" : done.map((a) => `<div class="it run ok"><span class="ic">✓</span><span>${esc(a.name ?? a.sport_name)}<small>${a.distance_m ? (a.distance_m / 1000).toFixed(1) + " km · " : ""}${formatDuration(a.duration_s)}</small></span></div>`).join("")) +
       gymHere
         .map((k) => {
-          const s = GYM.find((g) => g.key === k)!;
+          const s = GYM.find((g) => g.key === k[0])!;
           const order = (Object.keys(gd) as ("A" | "B" | "C")[]).sort((a, b) => gd[a] - gd[b] || a.localeCompare(b));
           const ok = order.indexOf(k) < gymDone.length;
-          return `<a class="it gym ${ok ? "ok" : ""}" href="#forca/${k}" style="--g:${s.color}"><span class="gl">${k}</span><span>${esc(s.name)}${s.optional ? " (opcional)" : ""}<small>${esc(gymNote(day, k) ?? `${s.minutes} min · ${s.exercises.length} exercicis`)}</small></span></a>`;
+          return `<a class="it gym ${ok ? "ok" : ""}" href="#forca/${k[0]}" style="--g:${s.color}"><span class="gl">${k[0]}</span><span>${esc(s.name)}${s.optional ? " (opcional)" : ""}<small>${esc(gymNote(day, k) ?? `${s.minutes} min · ${s.exercises.length} exercicis`)}</small></span></a>`;
         })
         .join("") +
       (gymActs.length && !gymHere.length ? `<div class="it gym ok" style="--g:#7bd88f"><span class="gl">✓</span><span>Força<small>${formatDuration(gymActs[0].duration_s)}</small></span></div>` : "");
