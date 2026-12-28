@@ -55,7 +55,7 @@ export const GYM_SCHEDULE: { day: string; key: "A" | "B" | "C"; note?: string }[
   // S3 (28/12 – 3/1), Llívia i Osor, sense gimnàs
   { day: "2026-12-28", key: "C", note: "Només els braços · Casa (~15 min)" },
   { day: "2026-12-29", key: "A", note: "Casa · a la tarda, després de la qualitat (~55 min)" },
-  { day: "2026-12-31", key: "B", note: "Només goma (~35 min), 48 h després de la A" },
+  { day: "2026-12-30", key: "B", note: "Només goma (~35 min), suau: l'endemà de la A. Sense la sortida opcional" },
 ];
 
 export interface Exercise {
