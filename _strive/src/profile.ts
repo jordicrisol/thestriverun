@@ -36,6 +36,7 @@ export const CHALLENGE = {
   ],
   milestones: [
     { name: "Marató del Montsec", date: "2027-04-10", confirmed: false, distanceKm: 45, elevationGainM: 2850, note: "Data provisional: el 2026 va ser l'11 d'abril." },
+    { name: "Crematorrons de Breda", date: "2027-01-10", confirmed: true, distanceKm: 24, elevationGainM: 800, note: "Inscripció feta (regal). Cursa d'entrenament en setmana de descàrrega: ritme controlat." },
   ],
   /** Measured readiness criteria (no global score, no probability). */
   readiness: [
