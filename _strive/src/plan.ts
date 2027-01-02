@@ -45,7 +45,8 @@ export const PRIORITIES = [
 ];
 
 /** Suggested day (0 = Monday) for each gym session when the week has a weekend long run. */
-export const GYM_DAYS: Record<"A" | "B" | "C", number> = { A: 0, B: 2, C: 4 };
+// Des de la S5: mai córrer i gimnàs el mateix dia (feina i família). Dl B, Dt qualitat, Dc A, Dj rodatge, Dv C opcional, Ds tirada.
+export const GYM_DAYS: Record<"A" | "B" | "C", number> = { A: 2, B: 0, C: 4 };
 
 /**
  * Gym sessions scheduled for a specific day (from the weekly plan).
